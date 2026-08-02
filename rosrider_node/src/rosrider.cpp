@@ -34,9 +34,6 @@ const std::string i2c_filename = "/dev/i2c-1";
 int16_t cs_left_scaled;
 int16_t cs_right_scaled;
 
-// TODO: HEAD: detect node if node already running and exit or make it lifecycle based
-// TODO: HEAD: exit(0) does not trigger on_shutdown, if exiting due to threshold need to trigger shutdown
-
 class ROSRider : public rclcpp::Node {
 
 	public:

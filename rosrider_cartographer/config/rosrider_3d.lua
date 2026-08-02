@@ -49,9 +49,9 @@ TRAJECTORY_BUILDER_3D.imu_gravity_time_constant = 1.0
 TRAJECTORY_BUILDER_3D.submaps.num_range_data = 70
 
 -- MOTION FILTER
---TRAJECTORY_BUILDER_3D.motion_filter.max_time_seconds = 10.0
---TRAJECTORY_BUILDER_3D.motion_filter.max_distance_meters = 0.1
---TRAJECTORY_BUILDER_3D.motion_filter.max_angle_radians = math.rad(3.0)
+TRAJECTORY_BUILDER_3D.motion_filter.max_time_seconds = 10.0
+TRAJECTORY_BUILDER_3D.motion_filter.max_distance_meters = 0.1
+TRAJECTORY_BUILDER_3D.motion_filter.max_angle_radians = math.rad(3.0)
 
 -- GLOBAL OPTIMIZATION GRAPH
 POSE_GRAPH.optimize_every_n_nodes = 120
