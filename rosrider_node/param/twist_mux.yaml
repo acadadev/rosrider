@@ -1,0 +1,12 @@
+twist_mux:
+  ros__parameters:
+    use_stamped: false
+    topics:
+      joystick:
+        topic:   'cmd_vel_joy'
+        timeout: 0.5
+        priority: 100
+      navigation:
+        topic:   'cmd_vel_stack'
+        timeout: 0.5
+        priority: 10
