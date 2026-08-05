@@ -38,8 +38,8 @@ TRAJECTORY_BUILDER_2D.use_imu_data = false
 TRAJECTORY_BUILDER_2D.use_online_correlative_scan_matching = true
 TRAJECTORY_BUILDER_2D.motion_filter.max_angle_radians = math.rad(0.1)
 
-TRAJECTORY_BUILDER_2D.min_z = -1.0
-TRAJECTORY_BUILDER_2D.max_z = 3.0
+TRAJECTORY_BUILDER_2D.min_z = 0.0
+TRAJECTORY_BUILDER_2D.max_z = 2.0
 
 -- notice: required for explore
 TRAJECTORY_BUILDER_2D.submaps.grid_options_2d.grid_type = "PROBABILITY_GRID"
