@@ -18,7 +18,7 @@ def generate_launch_description():
         output='screen',
         parameters=[
             twist_mux_config,
-            {'use_sim_time': false}
+            {'use_sim_time': False}
         ],
         remappings=[
             ('cmd_vel_out', 'cmd_vel')
