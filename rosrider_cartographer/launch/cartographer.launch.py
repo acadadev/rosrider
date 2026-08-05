@@ -13,7 +13,7 @@ def generate_launch_description():
     pkg_rosrider_cartographer = get_package_share_directory('rosrider_cartographer')
     cartographer_config_dir_default = os.path.join(pkg_rosrider_cartographer, 'config')
     rviz_config_file = os.path.join(pkg_rosrider_cartographer, 'rviz', 'rosrider_cartographer.rviz')
-    configuration_basename_default = 'rosrider_2d.lua'
+    configuration_basename_default = 'rosrider_2d_noimu.lua'
 
     use_sim_time = LaunchConfiguration('use_sim_time')
     cartographer_config_dir = LaunchConfiguration('cartographer_config_dir')
@@ -34,10 +34,10 @@ def generate_launch_description():
             '-configuration_directory', cartographer_config_dir,
             '-configuration_basename', configuration_basename
         ],
-        remappings=[
-            ('/imu', '/imu/data'),
-            ('/odom', '/odometry/filtered_local')
-        ]
+        #remappings=[
+        #    ('/imu', '/imu/data'),
+        #    ('/odom', '/odometry/filtered_local')
+        #]
     )
 
     occupancy_grid_launch = IncludeLaunchDescription(
