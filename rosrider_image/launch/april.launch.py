@@ -41,5 +41,5 @@ def generate_launch_description():
 
     return LaunchDescription([
         apriltag_node,
-        apriltag_overlay
+        #apriltag_overlay
     ])
