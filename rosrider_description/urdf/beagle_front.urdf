@@ -23,9 +23,15 @@
     <color rgba="0.01 0.01 0.01 0.9"/>
   </material>
 
-  <link name="base_link">
+  <link name="base_footprint"/>
+
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
     <origin xyz="0 0 0.07" rpy="0 0 0"/>
-  </link>
+  </joint>
+
+  <link name="base_link"></link>
 
   <joint name="front_body_joint" type="revolute">
     <parent link="base_link"/>
