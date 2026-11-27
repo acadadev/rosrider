@@ -114,7 +114,7 @@
     I2C_ENABLED: True
     ODOM_FRAME_ID: 'odom'
     BASE_FRAME_ID: 'base_footprint'
-    BROADCAST_TF2: True
+    BROADCAST_TF2: False
     PUB_ODOMETRY: True
     PUB_JOINTS: True
     PUB_DIAGNOSTICS: True
