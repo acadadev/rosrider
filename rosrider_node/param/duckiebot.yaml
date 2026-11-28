@@ -5,9 +5,9 @@
     CONFIG_FLAGS: 48
     UPDATE_RATE: 20
     # PWM config
-    PWM_DIV: 16
+    PWM_DIV: 32
     PWM_SCALE: 256
-    PWM_FRQ: 400
+    PWM_FRQ: 200
     # MOTOR config
     GEAR_RATIO: 45.0
     ENCODER_PPR: 12
