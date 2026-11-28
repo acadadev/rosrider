@@ -94,7 +94,7 @@
     SCV_FILTERED_OMEGA: True
     CURRENT_OMEGA_FILTER: True
     # filter configs
-    OMEGA_FILTER_TYPE: 1
+    OMEGA_FILTER_TYPE: 2
     CURRENT_FILTER_TYPE: 3
     OUTPUT_FILTER_TYPE: 0
     # synchronization
