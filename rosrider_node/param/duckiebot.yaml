@@ -2,8 +2,8 @@
   ros__parameters:
     # DRIVER config
     DRIVE_MODE: 3
-    CONFIG_FLAGS: 48
-    UPDATE_RATE: 20
+    CONFIG_FLAGS: 112
+    UPDATE_RATE: 10
     # PWM config
     PWM_DIV: 32
     PWM_SCALE: 256
@@ -94,7 +94,7 @@
     SCV_FILTERED_OMEGA: True
     CURRENT_OMEGA_FILTER: True
     # filter configs
-    OMEGA_FILTER_TYPE: 1
+    OMEGA_FILTER_TYPE: 0
     CURRENT_FILTER_TYPE: 3
     OUTPUT_FILTER_TYPE: 0
     # synchronization

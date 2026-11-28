@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-
+'''
+    ROBOT VERSION
+'''
 import os
 import rclpy
 from rclpy.node import Node
@@ -249,24 +251,10 @@ class AbsoluteWaypointExecutor(Node):
                 self.get_logger().info(f"Finished Heading Turn | Final Heading: {math.degrees(self.current_yaw):.2f}°")
                 self.completed_turns_count += 1
 
-                if self.planned_turns > 0 and self.completed_turns_count >= self.planned_turns:
+                if (self.planned_turns > 0) and (self.completed_turns_count >= self.planned_turns):
                     self.get_logger().info("Mission Complete: Turns reached. Halting.")
                     self.mission_complete = True
                     self.stop_robot()
-                    timestamp = time.strftime("%Y%m%d_%H%M%S")
-                    output_file_path = f"/home/ros/april_simulations/{self.experiment_name}_{timestamp}.png"
-                    try:
-                        subprocess.run(['scrot', '-a', '1920,0,2560,1440', output_file_path], check=True)
-                        self.get_logger().info("Screenshot captured successfully.")
-                    except Exception as e:
-                        self.get_logger().error(f"Failed to take screenshot: {e}")
-
-                    os.system("killall -9 rviz2 gzserver gzclient ruby static_transform_publisher robot_state_publisher 2>/dev/null")
-                    os.system("pkill -9 -f ros2")
-                    os.system("pkill -9 -f launch")
-                    os.system("killall -9 python3 rclpy 2>/dev/null")
-                    os.system("ros2 daemon stop 2>/dev/null")
-                    os._exit(0)
                 else:
                     self.advance_sequence()
                 return
