@@ -42,8 +42,8 @@
     RIGHT_KT: 0.008
     RIGHT_KT_W: -0.004
     # stribeck friction model
-    STATIC_KICK: 3.0
-    COULOMB_RUN: 1.5
+    STATIC_KICK: 4.0
+    COULOMB_RUN: 2.0
     STRIBECK_WIDTH: 8.0
     VISCOUS_FRICTION: 0.096
     VISCOUS_FRICTION_LIMIT: 1.2
