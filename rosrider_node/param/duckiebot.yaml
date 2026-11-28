@@ -2,7 +2,7 @@
   ros__parameters:
     # DRIVER config
     DRIVE_MODE: 3
-    CONFIG_FLAGS: 112
+    CONFIG_FLAGS: 48
     UPDATE_RATE: 20
     # PWM config
     PWM_DIV: 16
@@ -13,7 +13,7 @@
     ENCODER_PPR: 12
     WHEEL_DIA: 0.0685
     BASE_WIDTH: 0.1
-    MAX_RPM: 120.0
+    MAX_RPM: 140.0
     # PID config
     UPPER_LIMIT: 240
     LEFT_KP: 8.0
