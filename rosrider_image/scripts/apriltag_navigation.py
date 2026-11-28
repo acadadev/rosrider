@@ -32,7 +32,7 @@ class AbsoluteWaypointExecutor(Node):
         self.odom_sub = self.create_subscription(Odometry, self.odom_topic, self.odom_callback, 1)
         self.pose_sub = self.create_subscription(PoseWithCovarianceStamped, '/robot_pose_leveled', self.pose_callback, 1)
 
-        self.dt = self.declare_parameter('dt', 0.05).value # TODO: notice this is 20hz
+        self.dt = self.declare_parameter('dt', 0.1).value # TODO: notice this was 20hz
 
         self.control_timer = self.create_timer(self.dt, self.control_loop)
 
@@ -72,19 +72,19 @@ class AbsoluteWaypointExecutor(Node):
 
         # Angular Parameters (HEADING)
         self.turn_min = self.declare_parameter('turn_min', 1.0).value
-        self.turn_max = self.declare_parameter('turn_max', 1.57).value
+        self.turn_max = self.declare_parameter('turn_max', 1.0).value
         self.turn_gain = self.declare_parameter('turn_gain', 3.2).value
         self.turn_tolerance = math.radians(self.declare_parameter('turn_tolerance_deg', 30.0).value)
         self.turn_recovery = self.declare_parameter('turn_recovery', -1.0).value
 
         # Linear Parameters (POINT)
-        self.linear_min = self.declare_parameter('linear_min', 0.12).value
-        self.linear_max = self.declare_parameter('linear_max', 0.5).value
+        self.linear_min = self.declare_parameter('linear_min', 0.1).value
+        self.linear_max = self.declare_parameter('linear_max', 0.4).value
         self.linear_accel = self.declare_parameter('linear_accel', 0.2).value
         self.linear_decel = self.declare_parameter('linear_decel', 0.2).value
         self.linear_xy_tolerance = self.declare_parameter('linear_xy_tolerance', 0.2).value
         self.linear_heading_gain = self.declare_parameter('linear_heading_gain', 4.8).value
-        self.linear_max_angular_correction = self.declare_parameter('linear_max_angular_correction', 1.57).value
+        self.linear_max_angular_correction = self.declare_parameter('linear_max_angular_correction', 1.0).value
         self.linear_heading_throttle_angle = math.radians(self.declare_parameter('linear_heading_throttle_angle_deg', 15.0).value)
 
         # Shared Tracking States
