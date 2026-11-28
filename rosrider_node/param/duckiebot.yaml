@@ -71,7 +71,7 @@
     # trim model
     TRIM_GAIN: 1.0
     TRIM_MOTOR_K: 1.0
-    TRIM_CONSTANT: 0.0
+    TRIM_CONSTANT: 0.04
     # features
     AUTO_SYNC: True
     AUTO_BIAS: True
@@ -94,7 +94,7 @@
     SCV_FILTERED_OMEGA: True
     CURRENT_OMEGA_FILTER: True
     # filter configs
-    OMEGA_FILTER_TYPE: 0
+    OMEGA_FILTER_TYPE: 1
     CURRENT_FILTER_TYPE: 3
     OUTPUT_FILTER_TYPE: 0
     # synchronization
