@@ -7,7 +7,7 @@
     # PWM config
     PWM_DIV: 32
     PWM_SCALE: 256
-    PWM_FRQ: 200
+    PWM_FRQ: 100
     # MOTOR config
     GEAR_RATIO: 45.0
     ENCODER_PPR: 12
@@ -42,7 +42,7 @@
     RIGHT_KT: 0.008
     RIGHT_KT_W: -0.004
     # stribeck friction model
-    STATIC_KICK: 4.2
+    STATIC_KICK: 4.8
     COULOMB_RUN: 2.0
     STRIBECK_WIDTH: 8.0
     VISCOUS_FRICTION: 0.096
