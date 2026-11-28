@@ -6,7 +6,7 @@ def generate_launch_description():
 
     racetrack_navigation = Node(
         package='rosrider_image',
-        executable='racetrack.2.py',
+        executable='racetrack.py',
         name='racetrack',
         parameters=[{
             'ekf_topic': '/odometry/filtered_local',
