@@ -23,6 +23,11 @@ install(PROGRAMS
 )
 
 install(PROGRAMS
+  scripts/apriltag_navigation.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(PROGRAMS
   scripts/fix_p_matrix_rect.py
   DESTINATION lib/${PROJECT_NAME}
 )
