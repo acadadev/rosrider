@@ -34,9 +34,6 @@ Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
   In IDLE nothing is published on cmd_vel (after a few zeros), so the joystick can drive.
   start_enabled:=true skips the wait for 'start' at boot.
 
-Start spin: when the program starts it turns spin_deg (360) in place on raw /odom
-  (ramp like turn.py, odom scaled by spin_k_slip), then waits in IDLE for 'start'
-  (or joins at once with start_enabled). start_spin:=false skips it.
 EKF reset: in INIT, if the EKF disagrees with the tag pose for ekf_reset_sec while
   tags are fresh, the tag pose is sent to /set_pose so the EKF jumps to it.
   State (latched) on /program/state, e.g. "racetrack TRACK speed=normal".
@@ -188,22 +185,9 @@ class Racetrack(Node):
         self.ekf_agree_m = p('ekf_agree_m', 0.05)                   # INIT: EKF must match the tag pose
         self.ekf_agree = R(p('ekf_agree_deg', 5.0))
         # recovery: spin in place to find tags again
-        self.recovery_w = p('recovery_w', 1.0)                      # rad/s, constant, separate from the start spin
+        self.recovery_w = p('recovery_w', 1.0)                      # rad/s, constant
         self.recovery_max = R(p('recovery_max_deg', 360.0))         # give up after this much turning
         self.recovery_settle = p('recovery_settle_sec', 0.3)        # stand still once tags are back
-        # start spin: one turn in place when the program starts (raw odom, like turn.py)
-        self.start_spin = p('start_spin', True)
-        self.spin_target = R(p('spin_deg', 360.0))
-        self.spin_dir = 1.0 if p('spin_dir', 1.0) >= 0.0 else -1.0  # + left, - right
-        self.spin_w_start = p('spin_w_start', 1.0)                  # rad/s, motors break free
-        self.spin_w = p('spin_w', 2.5)                              # rad/s cruise
-        self.spin_w_end = p('spin_w_end', 1.5)                      # rad/s at the end of the slow-down
-        self.spin_accel = p('spin_accel', 6.0)                      # rad/s^2
-        self.spin_decel_zone = R(p('spin_decel_deg', 40.0))
-        self.spin_coast = R(p('spin_coast_deg', 12.0))              # stop this early, coast the rest
-        self.spin_k_slip = p('spin_k_slip', 0.94)                   # true turn = odom turn * k_slip
-        self.spin_timeout = p('spin_timeout_sec', 15.0)
-        odom_topic = p('odom_topic', '/odom')
         # EKF reset: EKF disagrees with the tags at rest -> jump it to the tag pose
         self.ekf_reset = p('ekf_reset', True)
         self.ekf_reset_sec = p('ekf_reset_sec', 1.0)
@@ -220,7 +204,6 @@ class Racetrack(Node):
         self.create_subscription(Odometry, ekf_topic, self.on_ekf, 10)
         self.create_subscription(PoseWithCovarianceStamped, pose_topic, self.on_pose, 20)
         self.create_subscription(String, command_topic, self.on_command, 10)    # volatile: never replayed
-        self.create_subscription(Odometry, odom_topic, self.on_odom, 20)
         self.set_pose_pub = self.create_publisher(PoseWithCovarianceStamped, set_pose_topic, 10)
         self.state_pub = self.create_publisher(
             String, state_topic, QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
@@ -241,16 +224,8 @@ class Racetrack(Node):
         self.tag_msg = None         # latest /robot_pose_leveled message (for the EKF reset)
         self.disagree_since = None  # INIT: EKF and tags disagree since (monotonic)
         self.last_reset = -1e9
-        self.odom_yaw = None        # raw /odom yaw, for the start spin
-        self.odom_rx = None
-        self.spin_active = False
-        self.spin_turned = 0.0      # odom rad turned in spin_dir
-        self.spin_t0 = 0.0
-        # SPIN IDLE INIT APPROACH TRACK STOPPING RECOVERY SETTLE NO_TAGS
-        if self.start_spin:
-            self.mode = 'SPIN'
-        else:
-            self.mode = 'INIT' if self.enabled else 'IDLE'
+        # IDLE INIT APPROACH TRACK STOPPING RECOVERY SETTLE NO_TAGS
+        self.mode = 'INIT' if self.enabled else 'IDLE'
         self.s = None
         self.s_prev = None
         self.v = 0.0
@@ -269,7 +244,6 @@ class Racetrack(Node):
             f'{self.v_exit} (curve w {self.v_entry / t.r:.2f} rad/s) | preview entry {self.preview}s '
             f'exit {self.preview_exit}s | latency {self.latency}s\n'
             f'  commands on {command_topic}, state on {state_topic} | presets: {presets} | '
-            f'{"start spin " + str(round(D(self.spin_target))) + " deg, then " if self.start_spin else ""}'
             f'{"starting" if self.enabled else "IDLE, waiting for start"}')
         self.create_timer(self.dt, self.tick)
 
@@ -287,15 +261,6 @@ class Racetrack(Node):
 
     def on_command(self, msg):
         word = msg.data.strip().lower()
-        if self.mode == 'SPIN' and word in ('start', 'stop', 'estop'):
-            if word == 'start':
-                if not self.enabled:
-                    self.enabled = True
-                    self.get_logger().info('command start: joining the track after the start spin')
-            else:
-                self.enabled = False
-                self.go_idle(f'command {word} during the start spin')
-            return
         if word == 'start':
             if self.enabled:
                 return
@@ -326,7 +291,6 @@ class Racetrack(Node):
         self.mode = 'IDLE'
         self.v = 0.0
         self.pivoting = False
-        self.spin_active = False
         self.stop()
         self.idle_zero = 5          # a few more zero commands, then silence (joystick can drive)
         if self.stats is not None and self.stats['n'] > 0:
@@ -347,13 +311,6 @@ class Racetrack(Node):
         p = msg.pose.pose
         self.ekf = (p.position.x, p.position.y, yaw_from_quat(p.orientation))
         self.ekf_rx = time.monotonic()
-
-    def on_odom(self, msg):
-        yaw = yaw_from_quat(msg.pose.pose.orientation)
-        if self.spin_active and self.odom_yaw is not None:
-            self.spin_turned += wrap(yaw - self.odom_yaw) * self.spin_dir
-        self.odom_yaw = yaw
-        self.odom_rx = time.monotonic()
 
     def on_pose(self, msg):
         self.tag_msg = msg
@@ -459,10 +416,6 @@ class Racetrack(Node):
     def tick(self):
         now = time.monotonic()
         self.publish_state_if_changed()
-
-        if self.mode == 'SPIN':
-            self.spin_tick(now)
-            return
 
         if self.mode == 'IDLE':
             if self.idle_zero > 0:
@@ -591,52 +544,7 @@ class Racetrack(Node):
         self.publish(self.v, clamp(w, -self.w_limit, self.w_limit))
         return True
 
-    # ------------------------------------------------------- start spin / EKF reset
-
-    def spin_tick(self, now):
-        """One turn in place on raw odom: ramp up, cruise, slow down, stop early and coast."""
-        if not self.spin_active:
-            missing = []
-            if self.odom_yaw is None:
-                missing.append('odom')
-            if self.cmd_pub.get_subscription_count() == 0:
-                missing.append('a cmd_vel subscriber')
-            if missing:
-                self.warn_every(now, 'spin', 'start spin waiting for: ' + ', '.join(missing))
-                return
-            self.spin_active = True
-            self.spin_turned = 0.0
-            self.spin_t0 = now
-            self.get_logger().info(f'start spin: {D(self.spin_target):.0f} deg '
-                                   f'{"left" if self.spin_dir > 0 else "right"}')
-
-        remaining = self.spin_target - self.spin_turned * self.spin_k_slip
-        if remaining <= self.spin_coast:
-            self.end_spin(now, 'done')
-            return
-        if now - self.spin_t0 > self.spin_timeout:
-            self.end_spin(now, 'timed out')
-            return
-        if now - self.odom_rx > self.ekf_lost_sec:
-            self.end_spin(now, 'stopped, odom lost')
-            return
-        w = min(self.spin_w, self.spin_w_start + self.spin_accel * (now - self.spin_t0))
-        if remaining < self.spin_decel_zone:
-            frac = (remaining - self.spin_coast) / max(self.spin_decel_zone - self.spin_coast, 1e-6)
-            w = min(w, self.spin_w_end + (self.spin_w - self.spin_w_end) * frac)
-        self.publish(0.0, self.spin_dir * max(w, self.spin_w_end))
-
-    def end_spin(self, now, why):
-        self.spin_active = False
-        self.stop()
-        self.get_logger().info(f'start spin {why}: {D(self.spin_turned * self.spin_k_slip):.0f} deg '
-                               f'in {now - self.spin_t0:.1f} s')
-        if self.enabled:
-            self.mode = 'INIT'
-        else:
-            self.mode = 'IDLE'
-            self.idle_zero = 5
-            self.get_logger().info('IDLE, waiting for start')
+    # ---------------------------------------------------------------- EKF reset
 
     def maybe_reset_ekf(self, now):
         """INIT, tags fresh but the EKF disagrees: after ekf_reset_sec send the tag pose
