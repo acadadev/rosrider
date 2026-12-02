@@ -194,12 +194,12 @@ class Racetrack(Node):
         self.start_spin = p('start_spin', True)
         self.spin_target = R(p('spin_deg', 360.0))
         self.spin_dir = 1.0 if p('spin_dir', 1.0) >= 0.0 else -1.0  # + left, - right
-        self.spin_w_start = p('spin_w_start', 0.6)                  # rad/s, motors break free
-        self.spin_w = p('spin_w', 1.5)                              # rad/s cruise
-        self.spin_w_end = p('spin_w_end', 0.6)                      # rad/s at the end of the slow-down
-        self.spin_accel = p('spin_accel', 4.0)                      # rad/s^2
-        self.spin_decel_zone = R(p('spin_decel_deg', 45.0))
-        self.spin_coast = R(p('spin_coast_deg', 5.0))               # stop this early, coast the rest
+        self.spin_w_start = p('spin_w_start', 1.0)                  # rad/s, motors break free
+        self.spin_w = p('spin_w', 2.5)                              # rad/s cruise
+        self.spin_w_end = p('spin_w_end', 0.8)                      # rad/s at the end of the slow-down
+        self.spin_accel = p('spin_accel', 6.0)                      # rad/s^2
+        self.spin_decel_zone = R(p('spin_decel_deg', 60.0))
+        self.spin_coast = R(p('spin_coast_deg', 10.0))               # stop this early, coast the rest
         self.spin_k_slip = p('spin_k_slip', 0.94)                   # true turn = odom turn * k_slip
         self.spin_timeout = p('spin_timeout_sec', 15.0)
         odom_topic = p('odom_topic', '/odom')
