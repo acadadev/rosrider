@@ -23,6 +23,10 @@
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>apriltag_msgs</exec_depend>
+  <exec_depend>rosrider_node</exec_depend>
+  <exec_depend>twist_mux</exec_depend>
+  <exec_depend>joy</exec_depend>
+  <exec_depend>teleop_twist_joy</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
