@@ -19,8 +19,8 @@ def generate_launch_description():
             'linear_accel': 0.05,
             'linear_decel': 0.1,
             # steering
-            'pose_latency_sec': 0.2,
-            'k_heading': 8.0,
+            'pose_latency_sec': 0.12,
+            'k_heading': 5.0,
             'k_lateral': 6.0,
         }],
         output='screen',
