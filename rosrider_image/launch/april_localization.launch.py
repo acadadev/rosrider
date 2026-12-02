@@ -18,6 +18,7 @@ def generate_launch_description():
             {'map_frame': 'odom'},
             {'base_frame': 'base_link'},
             {'use_sim_time': False},
+            {'tilt_threshold_rad': 0.4},
         ],
         output='screen'
     )
