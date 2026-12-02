@@ -188,7 +188,7 @@ class Racetrack(Node):
         self.ekf_agree_m = p('ekf_agree_m', 0.05)                   # INIT: EKF must match the tag pose
         self.ekf_agree = R(p('ekf_agree_deg', 5.0))
         # recovery: spin in place to find tags again
-        self.recovery_w = p('recovery_w', 0.3925)                   # rad/s (0.785 / 2)
+        self.recovery_w = p('recovery_w', -1.0)                     # cruise rad/s, < 0 -> spin_w (same turn as the start spin)
         self.recovery_max = R(p('recovery_max_deg', 360.0))         # give up after this much turning
         self.recovery_settle = p('recovery_settle_sec', 0.3)        # stand still once tags are back
         # start spin: one turn in place when the program starts (raw odom, like turn.py)
@@ -237,6 +237,7 @@ class Racetrack(Node):
         self.rec_turned = 0.0       # rad turned so far in this recovery (EKF yaw)
         self.rec_last_yaw = 0.0
         self.rec_t0 = 0.0
+        self.rec_ramp_t0 = 0.0
         self.t_settle = 0.0
         self.tag_msg = None         # latest /robot_pose_leveled message (for the EKF reset)
         self.disagree_since = None  # INIT: EKF and tags disagree since (monotonic)
@@ -620,11 +621,16 @@ class Racetrack(Node):
         if now - self.odom_rx > self.ekf_lost_sec:
             self.end_spin(now, 'stopped, odom lost')
             return
-        w = min(self.spin_w, self.spin_w_start + self.spin_accel * (now - self.spin_t0))
+        self.publish(0.0, self.spin_dir * self.spin_rate(now - self.spin_t0, remaining, self.spin_w))
+
+    def spin_rate(self, t, remaining, cruise):
+        """Turn-in-place profile shared by the start spin and recovery: kick at spin_w_start,
+        ramp at spin_accel to cruise, slow to spin_w_end over the last spin_decel_deg."""
+        w = min(cruise, self.spin_w_start + self.spin_accel * t)
         if remaining < self.spin_decel_zone:
             frac = (remaining - self.spin_coast) / max(self.spin_decel_zone - self.spin_coast, 1e-6)
-            w = min(w, self.spin_w_end + (self.spin_w - self.spin_w_end) * frac)
-        self.publish(0.0, self.spin_dir * max(w, self.spin_w_end))
+            w = min(w, self.spin_w_end + (cruise - self.spin_w_end) * frac)
+        return max(w, min(self.spin_w_end, cruise))
 
     def end_spin(self, now, why):
         self.spin_active = False
@@ -668,9 +674,13 @@ class Racetrack(Node):
         self.rec_turned = 0.0
         self.rec_last_yaw = yaw
         self.rec_t0 = now
+        self.rec_ramp_t0 = now
         self.mode = 'RECOVERY'
         self.get_logger().warn(f'no tags for {tag_age:.1f} s: recovery, spinning '
-                               f'{"left" if self.rec_dir > 0 else "right"} at {self.recovery_w:.3f} rad/s')
+                               f'{"left" if self.rec_dir > 0 else "right"} at {self.rec_cruise():.2f} rad/s')
+
+    def rec_cruise(self):
+        return self.recovery_w if self.recovery_w > 0.0 else self.spin_w
 
     def recover(self, now, tag_age):
         if self.mode == 'NO_TAGS':                  # gave up: hold still until tags come back
@@ -688,6 +698,7 @@ class Racetrack(Node):
             else:
                 self.mode = 'RECOVERY'              # lost them again: keep spinning
                 self.rec_last_yaw = self.ekf[2]
+                self.rec_ramp_t0 = now              # ramp up again from standstill
             return
 
         # RECOVERY: spin until tags are seen, or give up after recovery_max
@@ -699,14 +710,15 @@ class Racetrack(Node):
         yaw = self.ekf[2]
         self.rec_turned += abs(wrap(yaw - self.rec_last_yaw))
         self.rec_last_yaw = yaw
-        timed_out = now - self.rec_t0 > 1.5 * self.recovery_max / max(self.recovery_w, 1e-3)
-        if self.rec_turned >= self.recovery_max or timed_out:
+        remaining = self.recovery_max - self.rec_turned
+        timed_out = now - self.rec_t0 > self.spin_timeout
+        if remaining <= self.spin_coast or timed_out:
             self.stop()
             self.mode = 'NO_TAGS'
             self.get_logger().warn(f'recovery: no tags after {D(self.rec_turned):.0f} deg, '
                                    f'holding still until they come back')
             return
-        self.publish(0.0, self.rec_dir * self.recovery_w)
+        self.publish(0.0, self.rec_dir * self.spin_rate(now - self.rec_ramp_t0, remaining, self.rec_cruise()))
 
     # -------------------------------------------------------------------- laps
 
