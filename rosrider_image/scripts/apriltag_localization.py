@@ -32,8 +32,8 @@ class GridLocalizationNode(Node):
         super().__init__('grid_localization_node')
 
         # Grid layout
-        self.declare_parameter('grid_spacing_x', 0.25)   # metres between cols in X
-        self.declare_parameter('grid_spacing_y', 0.25)   # metres between rows in Y
+        self.declare_parameter('grid_spacing_x', 0.25)   # metres between rows in X
+        self.declare_parameter('grid_spacing_y', 0.25)   # metres between cols in Y
         self.declare_parameter('grid_rows', 16)
         self.declare_parameter('grid_cols', 4)
 
@@ -56,6 +56,10 @@ class GridLocalizationNode(Node):
         self.grid_spacing_y   = self.get_parameter('grid_spacing_y').value
         self.grid_rows        = self.get_parameter('grid_rows').value
         self.grid_cols        = self.get_parameter('grid_cols').value
+
+        self.n_grid_tags      = self.grid_rows * self.grid_cols   # floor tag IDs: 0 to n-1
+        self.foreign_seen     = set()                             # non-floor IDs logged
+
         self.base_frame       = self.get_parameter('base_frame').value
         self.tag_prefix       = self.get_parameter('tag_prefix').value
         self.map_frame        = self.get_parameter('map_frame').value
@@ -92,6 +96,7 @@ class GridLocalizationNode(Node):
             f'  Frames: base={self.base_frame}, map={self.map_frame}\n'
             f'  Filter: max_dist={self.max_dist} m, '
             f'tilt_threshold={self.tilt_threshold:.2f} rad\n'
+            f'  Floor tag IDs: 0..{self.n_grid_tags - 1} (others ignored)\n'
             f'  EMA alpha={self.alpha}, stale_timeout={self.stale_timeout} s'
         )
 
@@ -130,6 +135,13 @@ class GridLocalizationNode(Node):
             try:
                 tag_id = int(frame_id.split(':')[-1])
             except ValueError:
+                continue
+
+            # Floor tags only: anything outside the grid (command cards, badges...) never touches the pose
+            if not 0 <= tag_id < self.n_grid_tags:
+                if tag_id not in self.foreign_seen:
+                    self.foreign_seen.add(tag_id)
+                    self.get_logger().info(f'Tag {tag_id} is not a floor tag - ignored for localization')
                 continue
 
             key  = (tag_id, frame_id)

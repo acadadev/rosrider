@@ -24,7 +24,7 @@ def generate_launch_description():
                     'width': 640,
                     'height': 400,
                     'format': 'YUYV',
-                    'FrameDurationLimits': [200000, 200000]
+                    'FrameDurationLimits': [100000, 100000]
                 }
             ],
             remappings=[
