@@ -30,6 +30,7 @@ Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
     speed_slow / speed_normal / speed_fast
                           switch speed preset (speed_names / speed_v_max / speed_v_entry),
                           accepted any time, the accel/decel ramp smooths the change
+                          (APPROACH drives at the preset's v_entry unless approach_v > 0)
   In IDLE nothing is published on cmd_vel (after a few zeros), so the joystick can drive.
   start_enabled:=true skips the wait for 'start' at boot.
 
@@ -154,7 +155,7 @@ class Racetrack(Node):
         # speed presets for the speed cards: speed_<name> -> (v_max, v_entry)
         names = list(p('speed_names', ['slow', 'normal', 'fast']))
         preset_max = list(p('speed_v_max', [0.25, 0.4, 0.5]))
-        preset_entry = list(p('speed_v_entry', [0.2, 0.35, 0.4]))
+        preset_entry = list(p('speed_v_entry', [0.24, 0.35, 0.4]))
         if not len(names) == len(preset_max) == len(preset_entry):
             raise ValueError('speed_names, speed_v_max and speed_v_entry must have the same length')
         self.speed_presets = {str(n).strip().lower(): (float(a), float(b))
@@ -181,7 +182,7 @@ class Racetrack(Node):
         self.join_start = R(p('join_start_deg', 45.0))
         self.join_done = R(p('join_done_deg', 15.0))
         self.join_lookahead = p('join_lookahead_m', 0.5)            # aim this far ahead along the track
-        self.approach_v = p('approach_v', 0.25)                     # speed while driving onto the track
+        self.approach_v = p('approach_v', -1.0)                     # m/s onto the track, < 0 -> v_entry of the speed preset
         self.approach_done = p('approach_done_m', 0.05)             # |e_lat| below this ...
         self.approach_done_head = R(p('approach_done_deg', 20.0))   # ... and |e_head| below this -> TRACK
         self.ekf_agree_m = p('ekf_agree_m', 0.05)                   # INIT: EKF must match the tag pose
@@ -196,10 +197,10 @@ class Racetrack(Node):
         self.spin_dir = 1.0 if p('spin_dir', 1.0) >= 0.0 else -1.0  # + left, - right
         self.spin_w_start = p('spin_w_start', 1.0)                  # rad/s, motors break free
         self.spin_w = p('spin_w', 2.5)                              # rad/s cruise
-        self.spin_w_end = p('spin_w_end', 0.8)                      # rad/s at the end of the slow-down
+        self.spin_w_end = p('spin_w_end', 1.5)                      # rad/s at the end of the slow-down
         self.spin_accel = p('spin_accel', 6.0)                      # rad/s^2
-        self.spin_decel_zone = R(p('spin_decel_deg', 60.0))
-        self.spin_coast = R(p('spin_coast_deg', 10.0))               # stop this early, coast the rest
+        self.spin_decel_zone = R(p('spin_decel_deg', 40.0))
+        self.spin_coast = R(p('spin_coast_deg', 12.0))              # stop this early, coast the rest
         self.spin_k_slip = p('spin_k_slip', 0.94)                   # true turn = odom turn * k_slip
         self.spin_timeout = p('spin_timeout_sec', 15.0)
         odom_topic = p('odom_topic', '/odom')
@@ -580,7 +581,8 @@ class Racetrack(Node):
             return True
         self.pivoting = False
 
-        v_target = self.approach_v if tag_age <= self.tag_slow_sec else min(self.approach_v, self.v_blind)
+        v_app = self.approach_v if self.approach_v > 0.0 else self.v_entry
+        v_target = v_app if tag_age <= self.tag_slow_sec else min(v_app, self.v_blind)
         if self.v < v_target:
             self.v = min(v_target, max(self.v, self.v_min) + self.accel * self.dt)
         else:
