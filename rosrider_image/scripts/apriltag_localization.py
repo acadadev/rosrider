@@ -126,7 +126,7 @@ class GridLocalizationNode(Node):
         weights:       list[float] = []
         stamps:        list        = []
 
-        # Collect unique tags, keeping the latest stamp per tag
+        # Collect unique tags, keeping the latest transform per tag
         detected_tags: dict[tuple[int, str], object] = {}
         for transform in msg.transforms:
             frame_id = transform.child_frame_id
@@ -145,35 +145,40 @@ class GridLocalizationNode(Node):
                 continue
 
             key  = (tag_id, frame_id)
-            new_stamp = transform.header.stamp
             if key not in detected_tags:
-                detected_tags[key] = new_stamp
+                detected_tags[key] = transform
             else:
                 # Prefer the later stamp within the same batch
-                existing = rclpy.time.Time.from_msg(detected_tags[key])
-                incoming = rclpy.time.Time.from_msg(new_stamp)
+                existing = rclpy.time.Time.from_msg(detected_tags[key].header.stamp)
+                incoming = rclpy.time.Time.from_msg(transform.header.stamp)
                 if incoming > existing:
-                    detected_tags[key] = new_stamp
+                    detected_tags[key] = transform
 
         # Process each tag
-        for (tag_id, tag_frame), stamp in detected_tags.items():
+        for (tag_id, tag_frame), tag_tf in detected_tags.items():
+            stamp = tag_tf.header.stamp
+            cam_frame = tag_tf.header.frame_id
             try:
-                tag_time = rclpy.time.Time.from_msg(stamp)
+                # The tag's pose in the camera frame is right here in the message. Only the
+                # camera -> base_link part comes from the buffer (static, latest, no waiting).
+                # The old exact-timestamp lookup with a timeout blocked this callback, and with
+                # it the TF listener on the same executor: the transform it waited for could
+                # not arrive, lookups failed silently and the pose dropped out for seconds.
+                cb_msg = self.tf_buffer.lookup_transform(cam_frame, self.base_frame, rclpy.time.Time())
+                cb_t = cb_msg.transform.translation
+                cb_q = cb_msg.transform.rotation
+                t_cam_base = np.array([cb_t.x, cb_t.y, cb_t.z])
+                r_cam_base = R.from_quat([cb_q.x, cb_q.y, cb_q.z, cb_q.w])
 
-                # Exact-timestamp lookup (original preserved)
-                t_msg = self.tf_buffer.lookup_transform(
-                    tag_frame,
-                    self.base_frame,
-                    tag_time,
-                    timeout=rclpy.duration.Duration(seconds=0.05),
-                )
+                ct_t = tag_tf.transform.translation
+                ct_q = tag_tf.transform.rotation
+                t_cam_tag = np.array([ct_t.x, ct_t.y, ct_t.z])
+                r_cam_tag = R.from_quat([ct_q.x, ct_q.y, ct_q.z, ct_q.w])
 
-                t   = t_msg.transform.translation
-                r_q = t_msg.transform.rotation
-
-                # Position of base_link in tag frame
-                t_tag_base  = np.array([t.x, t.y, t.z])
-                r_tag_base  = R.from_quat([r_q.x, r_q.y, r_q.z, r_q.w])
+                # Position / orientation of base_link in tag frame
+                r_tag_cam   = r_cam_tag.inv()
+                r_tag_base  = r_tag_cam * r_cam_base
+                t_tag_base  = r_tag_cam.apply(t_cam_base - t_cam_tag)
 
                 # Distance filter
                 distance = np.linalg.norm(t_tag_base)
@@ -220,8 +225,9 @@ class GridLocalizationNode(Node):
                 stamps.append(stamp)
 
             except (LookupException, ConnectivityException, ExtrapolationException) as e:
-                self.get_logger().debug(
-                    f'Transform lookup failed for {tag_frame}: {e}'
+                self.get_logger().warn(
+                    f'camera -> {self.base_frame} lookup failed ({cam_frame}): {e}',
+                    throttle_duration_sec=2.0,
                 )
 
         # Weighted fusion
