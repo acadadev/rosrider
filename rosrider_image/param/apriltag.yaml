@@ -4,3 +4,7 @@ apriltag:
     family: 36h11
     size: 0.12
     max_hamming: 0
+    detector:
+      threads: 3          # was 1 (default): leave one core for localization / EKF / racetrack
+      decimate: 2.0       # default: quad detection at 320x200, fine for 12 cm tags
+    profile: false        # true once to print per-frame timing
