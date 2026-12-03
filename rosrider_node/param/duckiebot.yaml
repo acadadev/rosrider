@@ -70,7 +70,7 @@
     CS_WAVEFORM_DIV: 16
     # trim model
     TRIM_GAIN: 1.0
-    TRIM_MOTOR_K: 1.0
+    TRIM_MOTOR_K: -0.0093
     TRIM_CONSTANT: 0.0
     # features
     AUTO_SYNC: True
