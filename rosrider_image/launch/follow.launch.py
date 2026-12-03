@@ -17,7 +17,9 @@ def generate_launch_description():
             'odom_topic': '/odom',
             'use_sim_time': False,
             'rate_hz': 32.0,
-            'target_ids': [0],
+            'follow_ids': [0],                  # turn in place towards these
+            'approach_ids': [1, 2, 3, 4, 5, 6], # the six faces of one cube: come to it
+            'cube_size': 0.15,                  # m: cube side (tags 0.12 m, see apriltag.yaml)
             # turning
             'k_turn': 5.0,              # rad/s per rad of error
             'w_min': 0.0,               # turn-rate floor; 0: closed-loop driver handles low rates
@@ -28,7 +30,14 @@ def generate_launch_description():
             # prediction
             'rate_tau': 0.1,            # s: smoothing of the card's angular rate
             'lost_sec': 1.0,            # predict through dropouts this long, then stop
-            'speed': 'normal',          # slow 1.0 / normal 1.5 / fast 2.5 rad/s
+            # driving to the cube
+            'stop_dist': 0.25,          # m: stop this far from the cube centre
+            'resume_dist': 0.08,        # m: drive again once the cube is this much further
+            'k_v': 1.0,                 # m/s per m to go (2.0 arrives faster)
+            'drive_deg': 30.0,          # only drive when the cube is within this
+            'v_accel': 0.3,             # m/s^2
+            'v_decel': 0.8,             # m/s^2
+            'speed': 'normal',          # turn / drive: slow 1.0/0.1, normal 1.5/0.2, fast 2.5/0.3
             'start_enabled': True,      # follow from boot: turns as soon as it sees the card
         }],
         output='screen',
