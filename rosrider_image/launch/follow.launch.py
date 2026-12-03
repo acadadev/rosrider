@@ -23,7 +23,7 @@ def generate_launch_description():
             # turning
             'k_turn': 5.0,              # rad/s per rad of error
             'w_min': 0.0,               # turn-rate floor; 0: closed-loop driver handles low rates
-            'start_deg': 5.0,           # start turning when the card is this far off ...
+            'start_deg': 3.0,           # start turning when the card is this far off ... (was 5)
             'stop_deg': 1.5,            # ... and turn until it is within this
             't_coast': 0.1,             # s: stop early by the roll after the stop
             'w_accel': 10.0,            # rad/s^2
@@ -33,11 +33,13 @@ def generate_launch_description():
             # driving to the cube
             'stop_dist': 0.25,          # m: stop this far from the cube centre
             'resume_dist': 0.08,        # m: drive again once the cube is this much further
-            'k_v': 1.0,                 # m/s per m to go (2.0 arrives faster)
-            'drive_deg': 30.0,          # only drive when the cube is within this
-            'v_accel': 0.3,             # m/s^2
+            'k_v': 2.0,                 # m/s per m to go (was 1.0: full speed until closer)
+            'drive_deg': 45.0,          # only drive when the cube is within this (was 30)
+            'v_accel': 0.2,             # m/s^2 (was 0.3)
             'v_decel': 0.8,             # m/s^2
-            'speed': 'normal',          # turn / drive: slow 1.0/0.1, normal 1.5/0.2, fast 2.5/0.3
+            'speed_w_max': [1.0, 1.5, 2.5],    # rad/s: slow / normal / fast
+            'speed_v_max': [0.25, 0.35, 0.45],  # m/s: slow / normal / fast (was 0.1 / 0.2 / 0.3)
+            'speed': 'normal',
             'start_enabled': True,      # follow from boot: turns as soon as it sees the card
         }],
         output='screen',
