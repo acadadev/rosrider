@@ -1,8 +1,12 @@
 ekf_local_node:
     ros__parameters:
-        frequency: 20.0
+        frequency: 50.0                 # was 20.0 (matches racetrack rate_hz 50)
         sensor_timeout: 0.1
         two_d_mode: true
+        # tag poses are stamped with the image time (100+ ms old): roll back and fuse
+        # them at that time instead of treating them as late measurements
+        smooth_lagged_data: true
+        history_length: 1.0
         transform_time_offset: 0.0
         transform_timeout: 0.0
         print_diagnostics: true
@@ -75,6 +79,10 @@ ekf_local_node:
                                    0.0,    0.0,    0.0,    0.0,    0.0,    0.0,    0.0,     0.0,     0.0,    0.0,    0.0,    0.0,    0.0,    0.01,   0.0,
                                    0.0,    0.0,    0.0,    0.0,    0.0,    0.0,    0.0,     0.0,     0.0,    0.0,    0.0,    0.0,    0.0,    0.0,    1e-6 ]
 
-        initial_estimate_covariance: [1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4]
+        # x, y, yaw start uncertain (was 1e-4): the first tag poses are accepted instead of rejected
+        #                             x    y    z     roll  pitch yaw  vx    vy    vz    vroll vpitch vyaw  ax    ay    az
+        initial_estimate_covariance: [1.0, 1.0, 1e-4, 1e-4, 1e-4, 1.0, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4,  1e-4, 1e-4, 1e-4, 1e-4]
 
-        dynamic_process_noise_covariance: true
+        # was true: process noise scaled with speed made the filter stiff at rest, so it
+        # rejected tag poses after a slide / at startup ("needs a joystick push")
+        dynamic_process_noise_covariance: false
