@@ -19,10 +19,16 @@ def generate_launch_description():
             'rate_hz': 32.0,
             'target_ids': [0],
             # turning
-            'k_turn': 3.0,
-            'deadband_deg': 2.0,
-            'w_accel': 6.0,
-            'speed': 'normal',          # slow 0.8 / normal 1.5 / fast 2.5 rad/s
+            'k_turn': 5.0,              # rad/s per rad of error
+            'w_min': 0.0,               # turn-rate floor; 0: closed-loop driver handles low rates
+            'start_deg': 5.0,           # start turning when the card is this far off ...
+            'stop_deg': 1.5,            # ... and turn until it is within this
+            't_coast': 0.1,             # s: stop early by the roll after the stop
+            'w_accel': 10.0,            # rad/s^2
+            # prediction
+            'rate_tau': 0.1,            # s: smoothing of the card's angular rate
+            'lost_sec': 1.0,            # predict through dropouts this long, then stop
+            'speed': 'normal',          # slow 1.0 / normal 1.5 / fast 2.5 rad/s
             'start_enabled': True,      # follow from boot: turns as soon as it sees the card
         }],
         output='screen',

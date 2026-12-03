@@ -2,31 +2,37 @@
 """
 follow.py - turn in place to keep a card (AprilTag) straight ahead. No driving.
 
-Looks for the target tag(s) in /tf (published by apriltag_ros, like the floor tags),
-works out its bearing in base_link, and turns towards it. The bearing is measured at
-the image time; the robot keeps turning while the image is processed, so the bearing
-is turned into an absolute heading with the raw /odom yaw at that time, and the turn
-is then controlled on /odom (32 Hz) towards that heading. No overshoot from the
-camera delay, smooth between frames.
+Looks for the target tag(s) in /tf (published by apriltag_ros, like the floor tags) and
+works out its bearing in base_link at the image time. With the raw /odom yaw at that
+time this becomes an absolute card heading, so the camera delay never causes overshoot.
+
+Predictive: the card heading's rate of change is estimated (smoothed over rate_tau) and
+the card is extrapolated to now; the turn command is that rate (feed-forward) plus
+k_turn x the error to the predicted heading. A steadily moving card is followed with a
+steady turn instead of catch-up / stop / catch-up. Short dropouts (blur, edge of the
+fisheye) are bridged by the prediction for up to lost_sec.
+
+Turn rate floor w_min (default 0: the driver closes the loop with friction compensation;
+set it to the break-free rate for a driver without that):
+  - any turn is at least w_min,
+  - hysteresis: start turning only above start_deg off, then turn until within stop_deg,
+  - stop early by the predicted roll after the stop (|w| x t_coast),
+so it neither creeps nor hunts around the card.
 
 Same program interface as racetrack.py:
   commands (std_msgs/String on /card/command):
     start                 IDLE -> FOLLOW
-    stop                  slow the turn down to zero, then IDLE
-    estop                 zero at once, then IDLE
+    stop / estop          zero, then IDLE (until the next start)
     speed_slow / speed_normal / speed_fast
                           max turn rate (speed_names / speed_w_max), any time
   state (latched) on /program/state, e.g. "follow FOLLOW speed=normal target=0 seen"
   publishes on /cmd_vel_stack (twist_mux, joystick has priority).
   Boots straight into FOLLOW (start_enabled, default true): turns as soon as it sees the card.
-  stop / estop -> IDLE until the next start.
   In IDLE nothing is published (after a few zeros), so the joystick can drive.
-  Target lost for lost_sec: stop turning and wait (no search).
 
 Only run one program at a time: racetrack reacts to the same start/stop words.
 
   python3 follow.py --ros-args -p target_ids:="[0]"
-  ros2 topic pub --once /card/command std_msgs/msg/String "{data: start}"
 """
 import bisect
 import math
@@ -39,13 +45,12 @@ import rclpy.time
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
 from scipy.spatial.transform import Rotation
 from std_msgs.msg import String
 from tf2_msgs.msg import TFMessage
-from tf2_ros import (Buffer, ConnectivityException, ExtrapolationException,
-                     LookupException, TransformListener)
+from tf2_ros import Buffer, ConnectivityException, ExtrapolationException, LookupException
 
 D = math.degrees
 R = math.radians
@@ -61,6 +66,10 @@ def wrap(a):
 
 def clamp(v, lo, hi):
     return max(min(v, hi), lo)
+
+
+def sign(v):
+    return 1.0 if v >= 0.0 else -1.0
 
 
 def stamp_sec(stamp):
@@ -103,8 +112,11 @@ class YawHistory:
     def latest(self):
         return self.yaw[-1] if self.yaw else None
 
+    def latest_t(self):
+        return self.t[-1] if self.t else None
 
-class FollowCard(Node):
+
+class Follow(Node):
 
     def __init__(self):
         super().__init__('follow')
@@ -123,13 +135,19 @@ class FollowCard(Node):
         self.dt = 1.0 / rate_hz
 
         # turning
-        self.k_turn = p('k_turn', 3.0)                  # rad/s per rad of heading error
-        self.deadband = R(p('deadband_deg', 2.0))       # close enough: stop turning
-        self.w_accel = p('w_accel', 6.0)                # rad/s^2, ramp of the turn rate
-        self.lost_sec = p('lost_sec', 0.5)              # no target this long: stop turning
+        self.k_turn = p('k_turn', 5.0)                  # rad/s per rad of heading error
+        self.w_min = p('w_min', 0.0)                    # rad/s floor; 0 for a closed-loop driver
+        self.start_err = R(p('start_deg', 5.0))         # start turning when the card is this far off
+        self.stop_err = R(p('stop_deg', 1.5))           # ... and turn until it is within this
+        self.t_coast = p('t_coast', 0.1)                # s: stop early by |w| x t_coast (roll after stop)
+        self.w_accel = p('w_accel', 10.0)               # rad/s^2, ramp above w_min
+        # prediction
+        self.rate_tau = p('rate_tau', 0.1)              # s: smoothing of the card's angular rate
+        self.rate_dead = p('rate_deadband', 0.1)        # rad/s: slower than this counts as still
+        self.lost_sec = p('lost_sec', 1.0)              # predict through dropouts this long, then stop
         self.odom_lost_sec = p('odom_lost_sec', 0.5)
         names = list(p('speed_names', ['slow', 'normal', 'fast']))
-        w_maxes = list(p('speed_w_max', [0.8, 1.5, 2.5]))
+        w_maxes = list(p('speed_w_max', [1.0, 1.5, 2.5]))
         if len(names) != len(w_maxes):
             raise ValueError('speed_names and speed_w_max must have the same length')
         self.speed_presets = {str(n).strip().lower(): float(w) for n, w in zip(names, w_maxes)}
@@ -139,20 +157,28 @@ class FollowCard(Node):
         self.w_max = self.speed_presets[self.speed_name]
         self.start_enabled = p('start_enabled', True)        # True: follow from boot, no start needed
 
+        # only the static camera -> base_link chain is needed from TF: read /tf_static ourselves
+        # (a full TransformListener would parse every /tf message a second time in Python)
         self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self)
-        self.cmd_pub = self.create_publisher(Twist, cmd_topic, 10)
-        self.state_pub = self.create_publisher(
-            String, state_topic, QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self.cam_base = {}              # camera frame -> (Rotation, translation) of the camera in base
+        static_qos = QoSProfile(depth=100, durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                                reliability=ReliabilityPolicy.RELIABLE)
+        self.create_subscription(TFMessage, '/tf_static', self.on_tf_static, static_qos)
         self.create_subscription(TFMessage, '/tf', self.on_tf, 50)
         self.create_subscription(Odometry, odom_topic, self.on_odom, 50)
         self.create_subscription(String, command_topic, self.on_command, 10)   # volatile
+        self.cmd_pub = self.create_publisher(Twist, cmd_topic, 10)
+        self.state_pub = self.create_publisher(
+            String, state_topic, QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
 
         self.yaws = YawHistory()
         self.odom_rx = None             # monotonic time of the last /odom
-        self.target_heading = None      # absolute odom yaw that points at the card
+        self.card_t = None              # image time of the last sighting (robot clock)
+        self.card_h = None              # card heading (unwrapped odom yaw) at card_t
+        self.card_rate = 0.0            # smoothed d(card heading)/dt, rad/s
         self.target_id = None
         self.seen_rx = None             # monotonic time the card was last seen
+        self.turning = False
         self.w = 0.0                    # current turn command
         self.idle_zero = 0
         self.last_state = None
@@ -160,8 +186,9 @@ class FollowCard(Node):
 
         self.get_logger().info(
             f'follow: target tag {sorted(self.targets)} ({self.tag_prefix}), turn only | '
-            f'k_turn {self.k_turn}, deadband {D(self.deadband):.1f} deg, speed {self.speed_name} '
-            f'(w_max {self.w_max} rad/s), lost after {self.lost_sec} s\n'
+            f'k_turn {self.k_turn}, w_min {self.w_min}, start {D(self.start_err):.1f} / stop '
+            f'{D(self.stop_err):.1f} deg, t_coast {self.t_coast} s, rate_tau {self.rate_tau} s, '
+            f'speed {self.speed_name} (w_max {self.w_max}), lost after {self.lost_sec} s\n'
             f'  commands on {command_topic}, state on {state_topic}, cmd on {cmd_topic} | '
             f'{"following" if self.mode == "FOLLOW" else "IDLE, waiting for start"}')
         self.create_timer(self.dt, self.tick)
@@ -171,6 +198,11 @@ class FollowCard(Node):
     def on_odom(self, msg):
         self.yaws.add(stamp_sec(msg.header.stamp), yaw_from_quat(msg.pose.pose.orientation))
         self.odom_rx = time.monotonic()
+
+    def on_tf_static(self, msg):
+        for tf in msg.transforms:
+            self.tf_buffer.set_transform_static(tf, 'follow')
+        self.cam_base.clear()           # chain may have changed: look it up again
 
     def on_tf(self, msg):
         for tf in msg.transforms:
@@ -182,29 +214,50 @@ class FollowCard(Node):
             except ValueError:
                 continue
             if tag_id in self.targets:
-                self.update_target(tf, tag_id)
+                self.update_card(tf, tag_id)
 
-    def update_target(self, tag_tf, tag_id):
-        """Card seen: bearing in base_link at the image time -> absolute odom heading."""
-        cam_frame = tag_tf.header.frame_id
-        try:
-            # camera pose in base_link: static, latest, never waits
-            bc = self.tf_buffer.lookup_transform(self.base_frame, cam_frame, rclpy.time.Time())
-        except (LookupException, ConnectivityException, ExtrapolationException) as e:
-            self.get_logger().warn(f'{self.base_frame} -> {cam_frame} lookup failed: {e}',
-                                   throttle_duration_sec=2.0)
+    def camera_in_base(self, cam_frame):
+        if cam_frame not in self.cam_base:
+            try:
+                bc = self.tf_buffer.lookup_transform(self.base_frame, cam_frame, rclpy.time.Time())
+            except (LookupException, ConnectivityException, ExtrapolationException) as e:
+                self.get_logger().warn(f'{self.base_frame} -> {cam_frame} lookup failed: {e}',
+                                       throttle_duration_sec=2.0)
+                return None
+            t, q = bc.transform.translation, bc.transform.rotation
+            self.cam_base[cam_frame] = (Rotation.from_quat([q.x, q.y, q.z, q.w]),
+                                        np.array([t.x, t.y, t.z]))
+        return self.cam_base[cam_frame]
+
+    def update_card(self, tag_tf, tag_id):
+        """Card seen: bearing in base_link at the image time -> absolute heading + its rate."""
+        cb = self.camera_in_base(tag_tf.header.frame_id)
+        if cb is None:
             return
-        t, q = bc.transform.translation, bc.transform.rotation
+        rot, trans = cb
         ct = tag_tf.transform.translation
-        p_base = (Rotation.from_quat([q.x, q.y, q.z, q.w]).apply([ct.x, ct.y, ct.z])
-                  + np.array([t.x, t.y, t.z]))
+        p_base = rot.apply([ct.x, ct.y, ct.z]) + trans
         bearing = math.atan2(p_base[1], p_base[0])             # + = card to the left
-        yaw_then = self.yaws.at(stamp_sec(tag_tf.header.stamp))
+        t_img = stamp_sec(tag_tf.header.stamp)
+        yaw_then = self.yaws.at(t_img)
         if yaw_then is None:
             return
-        self.target_heading = yaw_then + bearing
+        h = yaw_then + bearing
+        now = time.monotonic()
+        fresh = self.seen_rx is not None and now - self.seen_rx < self.lost_sec
+        if fresh and self.card_t is not None and t_img > self.card_t:
+            h = self.card_h + wrap(h - self.card_h)            # keep it continuous
+            dt = t_img - self.card_t
+            raw = (h - self.card_h) / dt
+            a = dt / (self.rate_tau + dt)
+            self.card_rate += a * (raw - self.card_rate)
+        elif not fresh:
+            self.card_rate = 0.0                               # new sighting: no motion known yet
+        elif t_img <= self.card_t:
+            return                                             # old or duplicate frame
+        self.card_t, self.card_h = t_img, h
         self.target_id = tag_id
-        self.seen_rx = time.monotonic()
+        self.seen_rx = now
 
     def on_command(self, msg):
         word = msg.data.strip().lower()
@@ -213,12 +266,8 @@ class FollowCard(Node):
                 return
             self.mode = 'FOLLOW'
             self.get_logger().info('command start: following')
-        elif word == 'estop':
-            self.go_idle('command estop: stopped at once')
-        elif word == 'stop':
-            if self.mode == 'FOLLOW':
-                self.mode = 'STOPPING'
-                self.get_logger().info('command stop: slowing the turn down')
+        elif word in ('stop', 'estop'):
+            self.go_idle(f'command {word}')
         elif word.startswith('speed_') and word[len('speed_'):] in self.speed_presets:
             self.speed_name = word[len('speed_'):]
             self.w_max = self.speed_presets[self.speed_name]
@@ -229,6 +278,7 @@ class FollowCard(Node):
 
     def go_idle(self, why):
         self.mode = 'IDLE'
+        self.turning = False
         self.w = 0.0
         self.publish(0.0)
         self.idle_zero = 5          # a few more zeros, then silence (joystick can drive)
@@ -239,9 +289,18 @@ class FollowCard(Node):
         cmd.angular.z = w
         self.cmd_pub.publish(cmd)
 
-    def ramp_to(self, w_des):
-        step = self.w_accel * self.dt
-        self.w = clamp(w_des, self.w - step, self.w + step)
+    def command(self, w_des):
+        """Publish a turn rate: zero at once, never between 0 and w_min, ramp above w_min."""
+        if w_des == 0.0:
+            self.w = 0.0
+        else:
+            w_floor = sign(w_des) * min(self.w_min, abs(w_des))
+            if sign(self.w) != sign(w_des) or abs(self.w) < self.w_min:
+                self.w = w_floor                               # break free at once
+            step = self.w_accel * self.dt
+            self.w = clamp(w_des, self.w - step, self.w + step)
+            if abs(self.w) < self.w_min:
+                self.w = w_floor
         self.publish(self.w)
 
     def publish_state_if_changed(self, seen):
@@ -263,24 +322,42 @@ class FollowCard(Node):
                 self.idle_zero -= 1
             return
 
-        if self.mode == 'STOPPING':
-            self.ramp_to(0.0)
-            if self.w == 0.0:
-                self.go_idle('command stop')
-            return
-
         # FOLLOW
         if self.odom_rx is None or now - self.odom_rx > self.odom_lost_sec:
-            self.w = 0.0
-            self.publish(0.0)
+            self.turning = False
+            self.command(0.0)
             self.get_logger().warn('no /odom, holding still', throttle_duration_sec=2.0)
             return
-        if not seen or self.target_heading is None:
-            self.ramp_to(0.0)
+        if not seen or self.card_h is None:
+            self.turning = False
+            self.command(0.0)
             return
-        err = wrap(self.target_heading - self.yaws.latest())
-        w_des = 0.0 if abs(err) < self.deadband else clamp(self.k_turn * err, -self.w_max, self.w_max)
-        self.ramp_to(w_des)
+
+        # card heading predicted to now (robot clock: latest odom stamp + its age)
+        t_now = self.yaws.latest_t() + (now - self.odom_rx)
+        rate = self.card_rate if abs(self.card_rate) > self.rate_dead else 0.0
+        rate = clamp(rate, -self.w_max, self.w_max)
+        h_pred = self.card_h + rate * clamp(t_now - self.card_t, 0.0, self.lost_sec)
+        err = h_pred - self.yaws.latest()
+
+        if not self.turning and abs(err) > self.start_err:
+            self.turning = True
+        # Stop on where the robot will end up after the roll (w x t_coast), not where it is.
+        # A card moving faster than w_min keeps it turning (smooth follow). A slower card can
+        # only be caught up in steps of w_min: then stop half the start band ahead of it, so
+        # the steps are long and few instead of short and many.
+        if self.turning and abs(rate) < self.w_min and self.w != 0.0:
+            ahead = sign(self.w) * (err + (rate - self.w) * self.t_coast)   # err after the roll
+            lead = 0.5 * self.start_err if rate != 0.0 and sign(rate) == sign(self.w) else 0.0
+            if ahead < self.stop_err - lead:
+                self.turning = False
+        if not self.turning:
+            self.command(0.0)
+            return
+        w_des = clamp(rate + self.k_turn * err, -self.w_max, self.w_max)
+        if abs(rate) < self.w_min:
+            w_des = sign(err) * max(abs(w_des), self.w_min)    # always towards the card
+        self.command(w_des)
 
 
 def _stop_signal(*_):
@@ -290,10 +367,10 @@ def _stop_signal(*_):
 def main(args=None):
     rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     signal.signal(signal.SIGTERM, _stop_signal)
-    node = FollowCard()
+    node = Follow()
     try:
         while rclpy.ok():
-            rclpy.spin_once(node, timeout_sec=0.01)
+            rclpy.spin_once(node, timeout_sec=0.05)
     except KeyboardInterrupt:
         print('\n[stop] stopping robot')
     finally:
