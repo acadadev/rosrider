@@ -23,7 +23,7 @@ def generate_launch_description():
                 {
                     'width': 640,
                     'height': 400,
-                    'format': 'YUYV',
+                    'format': 'R8',
                     'FrameDurationLimits': [50000, 50000]   # 20 Hz (was 100000 = 10 Hz)
                 }
             ],
