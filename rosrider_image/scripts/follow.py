@@ -18,6 +18,8 @@ Same program interface as racetrack.py:
                           max turn rate (speed_names / speed_w_max), any time
   state (latched) on /program/state, e.g. "follow FOLLOW speed=normal target=0 seen"
   publishes on /cmd_vel_stack (twist_mux, joystick has priority).
+  Boots straight into FOLLOW (start_enabled, default true): turns as soon as it sees the card.
+  stop / estop -> IDLE until the next start.
   In IDLE nothing is published (after a few zeros), so the joystick can drive.
   Target lost for lost_sec: stop turning and wait (no search).
 
@@ -135,7 +137,7 @@ class FollowCard(Node):
         if self.speed_name not in self.speed_presets:
             raise ValueError(f'speed {self.speed_name} is not one of {list(self.speed_presets)}')
         self.w_max = self.speed_presets[self.speed_name]
-        self.start_enabled = p('start_enabled', False)
+        self.start_enabled = p('start_enabled', True)        # True: follow from boot, no start needed
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)

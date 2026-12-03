@@ -23,6 +23,7 @@ def generate_launch_description():
             'deadband_deg': 2.0,
             'w_accel': 6.0,
             'speed': 'normal',          # slow 0.8 / normal 1.5 / fast 2.5 rad/s
+            'start_enabled': True,      # follow from boot: turns as soon as it sees the card
         }],
         output='screen',
         emulate_tty=True,
