@@ -17,6 +17,7 @@ def generate_launch_description():
             'pose_topic': '/robot_pose_leveled',
             'cmd_topic': '/cmd_vel_stack',
             'use_sim_time': False,
+            'rate_hz': 32.0,                # matches board odom and EKF (was default 50)
             # speed
             'v_max': 0.4,
             'v_entry': 0.35,
