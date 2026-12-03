@@ -1,6 +1,6 @@
 ekf_local_node:
     ros__parameters:
-        frequency: 32.0                 # was 20.0 (matches board odom 32 Hz and racetrack rate_hz 32)
+        frequency: 25.0                 # was 20.0, then 32 (couldn't hold it: measured ~25 with odom at 20 Hz)
         sensor_timeout: 0.1
         two_d_mode: true
         # tag poses are stamped with the image time (100+ ms old): roll back and fuse
