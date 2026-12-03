@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# status - show enabled/running state of the ROS upstart services
+# Services are discovered from /etc/ros/jazzy/*_upstart.d
+
+ROS_DIR=/etc/ros/jazzy
+
+if [ -t 1 ]; then
+    G=$'\e[32m'; R=$'\e[31m'; Y=$'\e[33m'; D=$'\e[2m'; B=$'\e[1m'; N=$'\e[0m'
+else
+    G=; R=; Y=; D=; B=; N=
+fi
+
+color() {  # color a state word
+    case "$1" in
+        enabled|active)            printf '%s%-9s%s' "$G" "$1" "$N" ;;
+        failed)                    printf '%s%-9s%s' "$R" "$1" "$N" ;;
+        activating|deactivating|reloading) printf '%s%-9s%s' "$Y" "$1" "$N" ;;
+        *)                         printf '%s%-9s%s' "$D" "$1" "$N" ;;
+    esac
+}
+
+printf '%s%-12s %-9s %-9s %-8s %s%s\n' "$B" SERVICE ENABLED STATE PID SINCE "$N"
+
+for d in "$ROS_DIR"/*_upstart.d; do
+    [ -d "$d" ] || continue
+    unit=$(basename "$d" .d)
+    name=${unit%_upstart}
+
+    enabled=$(systemctl is-enabled "$unit" 2>/dev/null)
+    [ -z "$enabled" ] && enabled=missing
+
+    eval "$(systemctl show "$unit" -p ActiveState,SubState,MainPID,ActiveEnterTimestamp 2>/dev/null \
+            | sed -E "s/^([A-Za-z]+)=(.*)$/\1='\2'/")"
+
+    pid=-; since=-
+    if [ "$ActiveState" = active ] || [ "$ActiveState" = activating ]; then
+        [ "${MainPID:-0}" != 0 ] && pid=$MainPID
+        [ -n "$ActiveEnterTimestamp" ] && since=$(date -d "$ActiveEnterTimestamp" '+%H:%M:%S %d-%b' 2>/dev/null)
+    fi
+
+    printf '%-12s %s %s %-8s %s\n' "$name" "$(color "$enabled")" "$(color "$ActiveState")" "$pid" "$since"
+    unset ActiveState SubState MainPID ActiveEnterTimestamp
+done
