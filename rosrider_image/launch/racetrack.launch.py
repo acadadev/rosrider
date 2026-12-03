@@ -32,6 +32,7 @@ def generate_launch_description():
             'linear_decel': 0.1,
             # steering
             'pose_latency_sec': 0.12,
+            'ff_preview_exit_sec': 0.15,    # was 0.35 (old motors); new motors stop turning when told
             'k_heading': 5.0,
             'k_lateral': 6.0,
         }],
