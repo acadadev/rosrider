@@ -21,14 +21,14 @@ def generate_launch_description():
             'approach_ids': [1, 2, 3, 4, 5, 6], # the six faces of one cube: come to it
             'cube_size': 0.15,                  # m: cube side (tags 0.12 m, see apriltag.yaml)
             # turning
-            'k_turn': 5.0,              # rad/s per rad of error
+            'k_turn': 7.0,              # rad/s per rad of error (was 5.0)
             'w_min': 0.0,               # turn-rate floor; 0: closed-loop driver handles low rates
-            'start_deg': 3.0,           # start turning when the card is this far off ... (was 5)
-            'stop_deg': 1.5,            # ... and turn until it is within this
+            'start_deg': 2.0,           # start turning when the card is this far off ... (was 3)
+            'stop_deg': 1.0,            # ... and turn until it is within this (was 1.5)
             't_coast': 0.1,             # s: stop early by the roll after the stop
-            'w_accel': 10.0,            # rad/s^2
+            'w_accel': 15.0,            # rad/s^2 (was 10)
             # prediction
-            'rate_tau': 0.1,            # s: smoothing of the card's angular rate
+            'rate_tau': 0.07,           # s: smoothing of the card's angular rate (was 0.1)
             'lost_sec': 1.0,            # predict through dropouts this long, then stop
             # driving to the cube
             'stop_dist': 0.25,          # m: stop this far from the cube centre
