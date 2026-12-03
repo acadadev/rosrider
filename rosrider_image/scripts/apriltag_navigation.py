@@ -5,6 +5,7 @@
 import os
 import rclpy
 from rclpy.node import Node
+from rclpy.signals import SignalHandlerOptions
 from geometry_msgs.msg import Twist, PoseWithCovarianceStamped
 from nav_msgs.msg import Odometry
 import math
@@ -343,25 +344,21 @@ class AbsoluteWaypointExecutor(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    # Handle Ctrl+C ourselves: rclpy's default handler shuts the context down before
+    # `finally` runs, which makes the stop below fail. With NO, Ctrl+C raises a plain
+    # KeyboardInterrupt (delivered when control_timer wakes spin) and the context stays valid.
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = AbsoluteWaypointExecutor()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
-        pass
-    finally:
         print("\n[Ctrl+C Detected] Shutting down node safely...")
-        stop_node = rclpy.create_node('emergency_stop_node')
-        pub = stop_node.create_publisher(Twist, node.cmd_topic, 10)
-
-        emergency_stop_msg = Twist()
-        pub.publish(emergency_stop_msg)
-
-        time.sleep(0.1)
-
+    finally:
+        # stop on the already-matched publisher (goes through twist_mux)
+        node.stop_robot()
+        time.sleep(0.1)  # let the stop go out before tearing down
         node.destroy_node()
-        stop_node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':
