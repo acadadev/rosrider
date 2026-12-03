@@ -26,7 +26,7 @@ class AbsoluteWaypointExecutor(Node):
         self.optical_routing = self.declare_parameter('optical_routing', False).value
 
         self.odom_topic = self.declare_parameter('odom_topic', '/odom').value
-        self.cmd_topic = self.declare_parameter('cmd_topic', '/cmd_vel').value
+        self.cmd_topic = self.declare_parameter('cmd_topic', '/cmd_vel_stack').value
 
         self.cmd_vel_pub = self.create_publisher(Twist, self.cmd_topic, 1) # keep last 1 in queue
         self.odom_sub = self.create_subscription(Odometry, self.odom_topic, self.odom_callback, 1)
@@ -352,7 +352,7 @@ def main(args=None):
     finally:
         print("\n[Ctrl+C Detected] Shutting down node safely...")
         stop_node = rclpy.create_node('emergency_stop_node')
-        pub = stop_node.create_publisher(Twist, '/cmd_vel', 10)
+        pub = stop_node.create_publisher(Twist, node.cmd_topic, 10)
 
         emergency_stop_msg = Twist()
         pub.publish(emergency_stop_msg)

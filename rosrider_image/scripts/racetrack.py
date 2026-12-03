@@ -138,7 +138,7 @@ class Racetrack(Node):
         self.dt = 1.0 / rate_hz
         ekf_topic = p('ekf_topic', '/odometry/filtered_local')
         pose_topic = p('pose_topic', '/robot_pose_leveled')
-        cmd_topic = p('cmd_topic', '/cmd_vel')
+        cmd_topic = p('cmd_topic', '/cmd_vel_stack')
 
         # speed profile (boot values; the speed cards switch to the presets below)
         v_max = p('v_max', 0.4)

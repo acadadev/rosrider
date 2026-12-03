@@ -26,6 +26,8 @@
 
   <depend>rosrider_interfaces</depend>
 
+  <exec_depend>twist_mux</exec_depend>
+
   <export>
     <build_type>ament_cmake</build_type>
   </export>

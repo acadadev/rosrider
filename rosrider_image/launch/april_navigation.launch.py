@@ -14,7 +14,7 @@ def generate_launch_description():
         name='apriltag_navigation',
         parameters=[
             {'odom_topic': '/odometry/filtered_local'},
-            {'cmd_topic': '/cmd_vel'},
+            {'cmd_topic': '/cmd_vel_stack'},
             {'use_sim_time': False}
         ],
         output='screen'
