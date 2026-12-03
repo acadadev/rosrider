@@ -98,10 +98,10 @@
     CURRENT_FILTER_TYPE: 3
     OUTPUT_FILTER_TYPE: 0
     # synchronization
-    SYNC_KP: 32
-    SYNC_KI: 16
+    SYNC_KP: 128
+    SYNC_KI: 64
     SYNC_LIMIT: 32768
-    SYNC_INTERVAL: 8
+    SYNC_INTERVAL: 16
     DT_I2C: 32
     DT_THRESHOLD: 2
     # experimental
