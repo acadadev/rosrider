@@ -24,8 +24,10 @@ Turn rate floor w_min (default 0: the driver closes the loop with friction compe
 
 Driving (the cube): the cube centre's position in odom (smoothed over pos_tau) gives the
 distance from the robot now. Speed k_v x (distance - stop_dist), up to v_max, scaled down
-with the heading error and zero beyond drive_deg (turn first, then drive). Stops within
-stop_dist, drives again once the card is resume_dist further away. Never reverses.
+with the heading error and zero beyond drive_deg (turn first, then drive). Never below
+v_min while driving: from standstill it jumps straight to v_min, then ramps up at v_accel.
+Counts as arrived (and brakes at v_decel) once within stop_dist + the braking distance
+v^2 / (2 v_decel), drives again once the card is resume_dist further away. Never reverses.
 While driving it steers continuously towards the card.
 
 Tag size matters: the distance comes from apriltag_ros, which assumes every tag is the
@@ -187,6 +189,7 @@ class Follow(Node):
         self.resume_dist = p('resume_dist', 0.08)       # m: drive again once it is this much further
         self.arrive_tol = p('arrive_tol', 0.01)         # m: within stop_dist + this counts as there
         self.k_v = p('k_v', 1.0)                        # m/s per m of distance to go
+        self.v_min = p('v_min', 0.0)                    # m/s: start at once with this, never slower
         self.drive_err = R(p('drive_deg', 30.0))        # only drive when the card is within this
         self.v_accel = p('v_accel', 0.3)                # m/s^2
         self.v_decel = p('v_decel', 0.8)                # m/s^2
@@ -240,7 +243,7 @@ class Follow(Node):
             f'({self.tag_prefix}) | '
             f'k_turn {self.k_turn}, w_min {self.w_min}, start {D(self.start_err):.1f} / stop '
             f'{D(self.stop_err):.1f} deg, t_coast {self.t_coast} s | stop {self.stop_dist} m from '
-            f'the card, k_v {self.k_v} | speed {self.speed_name} (w_max {self.w_max}, v_max '
+            f'the card, k_v {self.k_v}, v_min {self.v_min} | speed {self.speed_name} (w_max {self.w_max}, v_max '
             f'{self.v_max}), lost after {self.lost_sec} s\n'
             f'  commands on {command_topic}, state on {state_topic}, cmd on {cmd_topic} | '
             f'{"following" if self.mode == "FOLLOW" else "IDLE, waiting for start"}')
@@ -379,6 +382,11 @@ class Follow(Node):
             self.w = w_floor
 
     def set_v(self, v_des):
+        """Drive speed: never between 0 and v_min while driving (jump to it), ramp above,
+        brake at v_decel."""
+        if v_des > 0.0:
+            v_des = max(v_des, self.v_min)
+            self.v = max(self.v, self.v_min)                   # break free at once
         if v_des > self.v:
             self.v = min(v_des, self.v + self.v_accel * self.dt)
         else:
@@ -445,7 +453,8 @@ class Follow(Node):
             rate = 0.0
             if self.arrived and self.dist > self.stop_dist + self.resume_dist:
                 self.arrived = False
-            elif not self.arrived and self.dist <= self.stop_dist + self.arrive_tol:
+            elif not self.arrived and self.dist <= (self.stop_dist + self.arrive_tol
+                                                    + self.v * self.v / (2.0 * self.v_decel)):
                 self.arrived = True
                 self.get_logger().info(f'{card.id}: arrived, {self.dist:.2f} m from its centre')
             v_des = 0.0
