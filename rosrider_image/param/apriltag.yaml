@@ -6,5 +6,5 @@ apriltag:
     max_hamming: 0
     detector:
       threads: 3          # was 1 (default): leave one core for localization / EKF / racetrack
-      decimate: 1.0       # quad search at full 640x400: longest reach, most CPU (2.0 = 320x200, 3.0 = 213x133)
+      decimate: 2.0       # quad search at 320x200: 20 Hz on the Pi 4 for racetrack (1.0 = full 640x400, longest reach for follow, but under 20 Hz)
     profile: false        # true once to print per-frame timing
