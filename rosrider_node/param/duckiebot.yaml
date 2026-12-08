@@ -5,9 +5,9 @@
     CONFIG_FLAGS: 112
     UPDATE_RATE: 20
     # PWM config
-    PWM_DIV: 8
+    PWM_DIV: 16
     PWM_SCALE: 256
-    PWM_FRQ: 12000
+    PWM_FRQ: 1000
     # MOTOR config
     GEAR_RATIO: 45.0
     ENCODER_PPR: 12
@@ -102,7 +102,7 @@
     SYNC_KI: 8
     SYNC_LIMIT: 4096
     SYNC_INTERVAL: 8
-    DT_I2C: 50
+    DT_I2C: 64
     DT_THRESHOLD: 2
     # experimental
     CROSS_KP: 16.0
