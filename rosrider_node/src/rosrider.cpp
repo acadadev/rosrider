@@ -328,6 +328,7 @@ class ROSRider : public rclcpp::Node {
 	    int16_t phase_error;
 	    uint8_t packet_seq;
 	    uint8_t prev_packet_seq;
+	    int16_t last_good_seq = -1;     // seq of the last packet that passed the checksum, -1 = none yet
 	    uint8_t packet_checksum;
 
 	    std::string odom_frame_id;
@@ -421,8 +422,18 @@ class ROSRider : public rclcpp::Node {
 				update_left_wheel(encoder_left);
 				update_right_wheel(encoder_right);
 
-				// notice: this is derived from own measurements of this loop
-				double delta_seconds = ( (double) ( current_time.nanoseconds() - prev_time.nanoseconds() ) ) / NS_CONVERSION_CONSTANT;
+				// velocity time base: the board's own update period, times the packets since the
+				// last good one. The encoder counts are cumulative, so a lost packet's travel is in
+				// this delta. The Pi's read interval jitters on a busy Pi (reads bunch up a few ms
+				// apart) and made the /odom speed spike; it is only the fallback now.
+				double delta_seconds;
+				int seq_steps = (last_good_seq < 0) ? 0 : (uint8_t) (packet_seq - (uint8_t) last_good_seq);
+				if(seq_steps >= 1 && seq_steps <= params_uint8[PARAM_ALLOWED_SKIP]) {
+					delta_seconds = seq_steps * UPDATE_PERIOD;
+				} else {
+					delta_seconds = ( (double) ( current_time.nanoseconds() - prev_time.nanoseconds() ) ) / NS_CONVERSION_CONSTANT;
+				}
+				last_good_seq = packet_seq;
 
 				update_pose(delta_seconds);
 	            quaternion_from_euler(0, 0, pose_theta);      
