@@ -54,6 +54,11 @@ install(PROGRAMS
 )
 
 install(PROGRAMS
+  scripts/program_switcher.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(PROGRAMS
   scripts/fix_p_matrix_rect.py
   DESTINATION lib/${PROJECT_NAME}
 )

@@ -14,8 +14,8 @@ def generate_launch_description():
             'use_sim_time': False,
             # cards: same family as the floor, IDs outside the floor range 0..63
             'family': '36h11',
-            'card_ids': [100, 101],
-            'card_commands': ['start', 'stop'],
+            'card_ids': [100, 101, 102, 103],
+            'card_commands': ['start', 'stop', 'program_follow', 'program_racetrack'],
             # filtering
             'min_margin': 50.0,
             'confirm_frames': 3,
@@ -29,4 +29,18 @@ def generate_launch_description():
         emulate_tty=True,
     )
 
-    return LaunchDescription([card_commander])
+    # program_follow / program_racetrack cards: stop one program's services, start the other's
+    program_switcher = Node(
+        package='rosrider_image',
+        executable='program_switcher.py',
+        name='program_switcher',
+        parameters=[{
+            'command_topic': '/card/command',
+            'active_topic': '/program/active',
+            'use_sim_time': False,
+        }],
+        output='screen',
+        emulate_tty=True,
+    )
+
+    return LaunchDescription([card_commander, program_switcher])
