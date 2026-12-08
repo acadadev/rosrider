@@ -94,7 +94,10 @@ def main():
         steps += [(0.0, w, a.spin_step), (0.0, -w, a.spin_step)]
 
     try:
-        n.spin_for(1.0)
+        # discovery over Wi-Fi takes a few seconds: wait for odom and the program state
+        end = time.monotonic() + 15.0
+        while time.monotonic() < end and (not n.odom or (n.state is None and not a.no_stop_card)):
+            n.spin_for(0.1)
         if not a.no_stop_card:
             print(f'program state: {n.state}')
             if n.state is None or 'IDLE' not in n.state:
