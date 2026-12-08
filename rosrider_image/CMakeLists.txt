@@ -18,6 +18,11 @@ install(PROGRAMS
 )
 
 install(PROGRAMS
+  scripts/apriltag_viewer.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(PROGRAMS
   scripts/apriltag_localization.py
   DESTINATION lib/${PROJECT_NAME}
 )
