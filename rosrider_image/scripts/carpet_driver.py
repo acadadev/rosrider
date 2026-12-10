@@ -34,8 +34,11 @@ Carpet lanes (right-hand traffic): clockwise = inner lane, counterclockwise = ou
 
 Steering on a path: curvature feed-forward + heading and lateral feedback,
     w = v * (kappa(s + v * ff_preview_sec) - k_heading * e_heading - k_lateral * e_lateral)
-Speed: speed preset's v_max, capped in curves by sqrt(a_lat / kappa), braking at
-linear_decel ahead of curves, stop lines and path ends. Turns on the spot: P on yaw.
+Speed: the speed preset's v_max all the way round, curves included (no slowing for them),
+braking at linear_decel only ahead of stop lines and path ends. Turns on the spot: P on yaw,
+at least pivot_w_min, steered on the heading pivot_lead_sec ahead (the turn coasts on
+after w = 0), then standing within pivot_tol for pivot_settle_sec while the tag fixes
+pull the pose in (fix_alpha_still), turning again if they pull it out.
 
 Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
     start / stop (brake, then IDLE) / estop (zero at once, then IDLE)
@@ -184,7 +187,6 @@ class Path:
         self.s, self.x, self.y = np.concatenate(s), xy[:, 0], xy[:, 1]
         self.yaw, self.k = np.concatenate(yaw), np.concatenate(k)
         self.length, self.cyclic, self.ds = s0, cyclic, ds
-        self.vlim = None
 
     def index(self, s):
         if self.cyclic:
@@ -201,15 +203,6 @@ class Path:
         d = (self.x[idx] - x) ** 2 + (self.y[idx] - y) ** 2
         i = int(idx[np.argmin(d)])
         return i, math.sqrt(float(d.min()))
-
-    def speed_limits(self, v_max, a_lat, decel):
-        '''Per sample: v_max, capped in curves, braking at decel before them.'''
-        v = np.minimum(v_max, np.sqrt(a_lat / np.maximum(np.abs(self.k), 1e-6)))
-        step = 2 * decel * self.ds
-        for _ in range(2 if self.cyclic else 1):
-            for i in range(len(v) - 2, -1 if not self.cyclic else -len(v), -1):
-                v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + step))
-        self.vlim = v
 
 
 class Leg:
@@ -291,17 +284,23 @@ class CarpetDriver(Node):
         self.speed_names = list(p('speed_names', ['slow', 'normal', 'fast']))
         self.speed_v_max = list(p('speed_v_max', [0.12, 0.20, 0.30]))
         self.speed_name = p('speed', 'normal')
-        self.a_lat = p('lateral_accel', 0.15)
         self.accel = p('linear_accel', 0.4)
         self.decel = p('linear_decel', 0.5)
-        self.w_max = p('w_max', 1.5)
+        self.w_max = p('w_max', 3.0)                     # driving: the mat's r 0.125 m turns at 0.3 m/s take 2.4
+        self.pivot_w_max = p('pivot_w_max', 1.5)         # turning on the spot
         self.k_heading = p('k_heading', 6.0)
         self.k_lateral = p('k_lateral', 25.0)
         self.ff_preview = p('ff_preview_sec', 0.3)
         self.pivot_kp = p('pivot_kp', 2.5)
         self.pivot_w_min = p('pivot_w_min', 0.25)
         self.pivot_tol = math.radians(p('pivot_tol_deg', 1.5))
+        self.pivot_settle = p('pivot_settle_sec', 0.5)   # within pivot_tol, standing, this long
+        self.pivot_lead = p('pivot_lead_sec', 0.3)       # the turn coasts on this long after w = 0
+        self.odom_w = 0.0                                # the wheels' turn rate (odometry)
         self.fix_alpha = p('fix_alpha', 0.5)             # how far each tag fix pulls the pose
+        # ... and standing still (the wheels' odometry): the tags in view do not change, so
+        # the fixes do not jump; a pivot's end (pivot_settle_sec) then settles on them
+        self.fix_alpha_still = p('fix_alpha_still', 0.5)
         self.fix_reject = p('fix_reject_m', 0.3)         # fixes this far off are outliers ...
         self.fix_reject_max = p('fix_reject_max', 5)     # ... unless this many come in a row
         self.lost_sec = p('lost_sec', 5.0)               # no tag fix while driving: stop
@@ -434,6 +433,10 @@ class CarpetDriver(Node):
         t = Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
         self.odom_frame, self.odom_stamp = msg.header.frame_id or 'odom', t
         self.fusion.add_odom(t, (q.position.x, q.position.y, yaw_of(q.orientation)))
+        tw = msg.twist.twist
+        self.odom_w = tw.angular.z
+        still = abs(tw.linear.x) < 0.01 and abs(tw.angular.z) < 0.05
+        self.fusion.alpha = self.fix_alpha_still if still else self.fix_alpha
         if self.T_mo is None and self.start_spot:
             self.assume_parked()
 
@@ -520,9 +523,6 @@ class CarpetDriver(Node):
             self.dock(int(n) if n.isdigit() else self.start_spot)
         elif word.startswith('speed_') and word[6:] in self.speed_names:
             self.speed_name = word[6:]
-            for leg in self.legs + ([self.leg] if self.leg else []):
-                if leg.path is not None:
-                    leg.path.speed_limits(self.v_max, self.a_lat, self.decel)
             self.get_logger().info(f'speed {self.speed_name}: v_max {self.v_max:.2f} m/s')
         self.publish_state()
 
@@ -540,9 +540,6 @@ class CarpetDriver(Node):
         legs = self.plan(pose)
         if not legs:
             return
-        for leg in legs:
-            if leg.path is not None:
-                leg.path.speed_limits(self.v_max, self.a_lat, self.decel)
         self.legs, self.leg = legs, None
         self.state = 'DRIVE'
         self.next_leg(pose)
@@ -599,9 +596,6 @@ class CarpetDriver(Node):
         if self.state == 'IDLE' and at_spot:
             legs = self.spot_to_spot(here, spot) if here['n'] != spot['n'] else \
                 [Leg('pivot', 'face as parked', yaw=self.spot_yaw(spot))]
-            for leg in legs:
-                if leg.path is not None:
-                    leg.path.speed_limits(self.v_max, self.a_lat, self.decel)
             self.cal_pending = True
             self.legs, self.leg, self.state = legs, None, 'DRIVE'
             self.get_logger().info(f'calibrate {kind}: to spot {spot["n"]}, ' + {
@@ -711,9 +705,6 @@ class CarpetDriver(Node):
             legs = [Leg('pivot', 'face back', yaw=wrap(h + math.pi)),
                     Leg('path', 'back to the spot', path=Path([line(pose[:2], pb)], cyclic=False)),
                     Leg('pivot', f'turn round: on spot {spot["n"]}', yaw=h)]
-            for leg in legs:
-                if leg.path is not None:
-                    leg.path.speed_limits(self.v_max, self.a_lat, self.decel)
             self.cal_pending = self.cal_left > 0
             if not self.cal_pending:
                 self.cal_summary()
@@ -887,16 +878,16 @@ class CarpetDriver(Node):
     def optical_tick(self, pose, c, now):
         '''settle -> sample (standing) -> pivot to the next heading -> settle ... -> report.'''
         if c['phase'] == 'pivot':
-            e = wrap(c['targets'][0] - pose[2])
-            if abs(e) < self.pivot_tol:
-                c['ok'] += 1
+            e, ep = self.pivot_error(c['targets'][0], pose)
+            if abs(ep) < self.pivot_tol:
                 self.send(0.0, 0.0)
+                c['ok'] = c['ok'] + 1 if abs(e) < self.pivot_tol else 0
                 if c['ok'] >= 3:
                     c['phase'], c['t'] = 'settle', now
                 return
             c['ok'] = 0
-            w = max(min(self.pivot_kp * e, self.opt_w), -self.opt_w)
-            self.send(0.0, math.copysign(max(abs(w), self.pivot_w_min), w))
+            w = max(min(self.pivot_kp * ep, self.opt_w), -self.opt_w)
+            self.send(0.0, self.pivot_floor(w, ep))
             return
         self.send(0.0, 0.0)
         if c['phase'] == 'settle':
@@ -1023,9 +1014,6 @@ class CarpetDriver(Node):
                      Leg('path', f'over to the {other} lane', path=Path([line(p, q)], cyclic=False))]
         legs += [Leg('pivot', f'turn to the {other} lane', yaw=float(path.yaw[i])),
                  self.lane_leg(other, float(path.s[i]))]
-        for leg in legs:
-            if leg.path is not None:
-                leg.path.speed_limits(self.v_max, self.a_lat, self.decel)
         self.legs, self.leg = legs, None
         self.state = 'DRIVE'
         self.next_leg(pose)
@@ -1044,8 +1032,6 @@ class CarpetDriver(Node):
             if not legs or legs[0].kind != 'lane':
                 self.get_logger().warn('dock: not on the loop (or not localized)')
                 return
-            for leg in legs:
-                leg.path.speed_limits(self.v_max, self.a_lat, self.decel)
             self.last_fix = max(self.last_fix or 0.0, self.now() - self.lost_sec / 2)
             self.legs, self.leg = legs, None
             self.state = 'DRIVE'
@@ -1071,9 +1057,6 @@ class CarpetDriver(Node):
         while exit_s < lane_leg.s_u + 0.05:
             exit_s += L
         lane_leg.exit_s = exit_s
-        for leg in legs:
-            if leg.path is not None:
-                leg.path.speed_limits(self.v_max, self.a_lat, self.decel)
         self.legs = legs
         self.get_logger().info(f'dock: leaving the {lane} lane at the junction for spot {n}')
 
@@ -1248,16 +1231,16 @@ class CarpetDriver(Node):
                                        throttle_duration_sec=3.0)
             return
         if leg.kind == 'pivot':
-            e = wrap(leg.yaw - pose[2])
-            if abs(e) < self.pivot_tol:
-                leg.ok += 1
+            e, ep = self.pivot_error(leg.yaw, pose)
+            if abs(ep) < self.pivot_tol:                 # coast in, stand, let the fixes settle
                 self.send(0.0, 0.0)
-                if leg.ok >= 3:
+                leg.ok = leg.ok + 1 if abs(e) < self.pivot_tol else 0
+                if leg.ok >= max(3, round(self.pivot_settle * self.hz)):
                     self.next_leg(pose)
                 return
-            w = max(min(self.pivot_kp * e, self.w_max), -self.w_max)
-            w = math.copysign(max(abs(w), self.pivot_w_min), w)
-            self.send(0.0, w)
+            leg.ok = 0                                   # out again: turn on
+            w = max(min(self.pivot_kp * ep, self.pivot_w_max), -self.pivot_w_max)
+            self.send(0.0, self.pivot_floor(w, ep))
             return
 
         path = leg.path
@@ -1283,7 +1266,7 @@ class CarpetDriver(Node):
         if self.state in ('STOPPING', 'REVERSING'):
             v_des = 0.0
         else:
-            v_des = float(path.vlim[i])
+            v_des = self.v_max
             if hold is not None:
                 rem = hold - leg.s_u
                 v_des = min(v_des, math.sqrt(2 * self.decel * max(rem, 0.0)))
@@ -1320,6 +1303,18 @@ class CarpetDriver(Node):
         if v < 0.03:                                     # starting off: hold the heading
             w = -2.0 * e_head
         self.send(v, max(min(w, self.w_max), -self.w_max))
+
+    def pivot_error(self, target, pose):
+        '''(error now, error once the turn has coasted out): the wheels keep turning about
+        pivot_lead_sec after w = 0, so the pivot is steered, and stopped, on the second.'''
+        e = wrap(target - pose[2])
+        return e, wrap(e - self.odom_w * self.pivot_lead)
+
+    def pivot_floor(self, w, e):
+        '''w raised to pivot_w_min (the motors' slowest turn), but never more than turns
+        the error e that is left in one control step: else it steps over pivot_tol and
+        back, round and round.'''
+        return math.copysign(max(abs(w), min(self.pivot_w_min, abs(e) * self.hz)), w)
 
     def send(self, v, w):
         self.cmd = (v, w)

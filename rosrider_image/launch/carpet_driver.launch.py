@@ -13,7 +13,17 @@ _optical. Idle it only localizes. It drives /cmd_vel_stack; twist_mux forwards i
 /cmd_vel, the joystick on /cmd_vel_joy taking priority. On the robot odom ->
 base_footprint is rosrider_node's (BROADCAST_TF2 in param/duckiebot.yaml).
 
-Arguments: use_sim_time (false), odom_topic (/odom).
+The robot and gazebo differ in two things, so they are arguments with the robot's
+defaults (the april worlds pass gazebo's):
+  fix_alpha    how far each tag fix pulls the fused pose while moving. The robot's fixes
+               (its lens not modelled) jump 1-6 cm as tags come into and leave view, at
+               the camera's 10 Hz: 0.2 (~0.5 s time constant) rides over them. Gazebo's
+               are exact: 0.5. Standing still the fixes do not jump: fix_alpha_still,
+               0.5 on both.
+  pivot_w_min  the slowest turn on the spot (rad/s), at the end of a pivot. The robot's
+               gear motors stall below a few rpm: 0.8 (11 rpm at the wheel). Gazebo: 0.25.
+
+Arguments: use_sim_time (false), odom_topic (/odom), fix_alpha (0.2), pivot_w_min (0.8).
 
   ros2 topic pub --once /card/command std_msgs/msg/String "{data: start}"
 '''
@@ -42,6 +52,8 @@ def generate_launch_description():
             'start_spot': 1, 'calibrate_spot': 1,        # the dock, the lane's start
             'base_width': 0.1,                           # BASE_WIDTH in rosrider_node param/duckiebot.yaml
             'control_hz': 20.0,                          # the board's odometry UPDATE_RATE
+            'fix_alpha': ParameterValue(LaunchConfiguration('fix_alpha'), value_type=float),
+            'pivot_w_min': ParameterValue(LaunchConfiguration('pivot_w_min'), value_type=float),
             'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
         }],
         output='screen',
@@ -51,5 +63,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('odom_topic', default_value='/odom'),
+        DeclareLaunchArgument('fix_alpha', default_value='0.2',
+                              description='pull of each tag fix on the pose; gazebo: 0.5'),
+        DeclareLaunchArgument('pivot_w_min', default_value='0.8',
+                              description='slowest turn on the spot, rad/s; gazebo: 0.25'),
         carpet_driver,
     ])
