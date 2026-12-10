@@ -112,7 +112,7 @@
     CMD_VEL_TOPIC: 'cmd_vel'
     # poll lock: the driver shifts its poll to land POLL_LAG_MS after the board's update (needs AUTO_SYNC: False)
     POLL_LOCK: True
-    POLL_LAG_MS: 20.0
+    POLL_LAG_MS: 5.0
     # system parameters
     I2C_ENABLED: True
     ODOM_FRAME_ID: 'odom'
