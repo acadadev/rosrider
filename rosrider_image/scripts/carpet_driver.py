@@ -1318,6 +1318,9 @@ class CarpetDriver(Node):
             if prm.name in self.LIVE:
                 setattr(self, self.LIVE[prm.name], float(prm.value))
                 self.get_logger().info(f'{prm.name} = {float(prm.value):g}')
+            elif prm.name == 'pivot_tol_deg':
+                self.pivot_tol = math.radians(float(prm.value))
+                self.get_logger().info(f'pivot_tol_deg = {float(prm.value):g}')
         return SetParametersResult(successful=True)
 
     def pivot_error(self, target, pose):

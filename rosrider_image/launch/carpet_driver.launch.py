@@ -25,11 +25,14 @@ defaults (the april worlds pass gazebo's):
   pivot_lead_sec  how long a turn on the spot coasts on after w = 0: the pivot stops that
                much early. Gazebo's motors lag: 0.3. The robot's odometry shows the turn
                rate at once, and a lead overshoots there: 0.0.
+  pivot_tol_deg  a turn on the spot is done within this of its heading. The robot's motors
+               cannot turn by a degree or two (they stall below pivot_w_min, and
+               pivot_w_min turns more than that in a step): 3.0. Gazebo: 1.5.
   k_lateral, k_heading  the steering's feedback on the lane (1/m^2 and 1/m, times v):
                25 and 6, tuned in gazebo. To try on the robot, which swings 2-3 cm.
 
 Arguments: use_sim_time (false), odom_topic (/odom), fix_alpha (0.2), pivot_w_min (0.8),
-pivot_lead_sec (0.0), k_lateral (25.0), k_heading (6.0).
+pivot_lead_sec (0.0), pivot_tol_deg (3.0), k_lateral (25.0), k_heading (6.0).
 
   ros2 topic pub --once /card/command std_msgs/msg/String "{data: start}"
 '''
@@ -63,6 +66,7 @@ def generate_launch_description():
             'fix_alpha': ParameterValue(LaunchConfiguration('fix_alpha'), value_type=float),
             'pivot_w_min': ParameterValue(LaunchConfiguration('pivot_w_min'), value_type=float),
             'pivot_lead_sec': ParameterValue(LaunchConfiguration('pivot_lead_sec'), value_type=float),
+            'pivot_tol_deg': ParameterValue(LaunchConfiguration('pivot_tol_deg'), value_type=float),
             'k_lateral': ParameterValue(LaunchConfiguration('k_lateral'), value_type=float),
             'k_heading': ParameterValue(LaunchConfiguration('k_heading'), value_type=float),
             'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
@@ -80,6 +84,8 @@ def generate_launch_description():
                               description='slowest turn on the spot, rad/s; gazebo: 0.25'),
         DeclareLaunchArgument('pivot_lead_sec', default_value='0.0',
                               description='a pivot coasts on this long after w = 0; gazebo: 0.3'),
+        DeclareLaunchArgument('pivot_tol_deg', default_value='3.0',
+                              description='a pivot is done within this many degrees; gazebo: 1.5'),
         DeclareLaunchArgument('k_lateral', default_value='25.0',
                               description='steering feedback on the lateral error'),
         DeclareLaunchArgument('k_heading', default_value='6.0',
