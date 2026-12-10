@@ -297,7 +297,7 @@ class CarpetDriver(Node):
         self.pivot_tol = math.radians(p('pivot_tol_deg', 1.5))
         self.pivot_settle = p('pivot_settle_sec', 0.5)   # within pivot_tol, standing, this long
         self.pivot_lead = p('pivot_lead_sec', 0.3)       # the turn coasts on this long after w = 0
-        self.odom_w = 0.0                                # the wheels' turn rate (odometry)
+        self.odom_v, self.odom_w = 0.0, 0.0              # the wheels' speed, turn rate (odometry)
         self.fix_alpha = p('fix_alpha', 0.5)             # how far each tag fix pulls the pose
         # ... and standing still (the wheels' odometry): the tags in view do not change, so
         # the fixes do not jump; a pivot's end (pivot_settle_sec) then settles on them
@@ -437,7 +437,7 @@ class CarpetDriver(Node):
         self.odom_frame, self.odom_stamp = msg.header.frame_id or 'odom', t
         self.fusion.add_odom(t, (q.position.x, q.position.y, yaw_of(q.orientation)))
         tw = msg.twist.twist
-        self.odom_w = tw.angular.z
+        self.odom_v, self.odom_w = tw.linear.x, tw.angular.z
         still = abs(tw.linear.x) < 0.01 and abs(tw.angular.z) < 0.05
         self.fusion.alpha = self.fix_alpha_still if still else self.fix_alpha
         if self.T_mo is None and self.start_spot:
@@ -495,8 +495,12 @@ class CarpetDriver(Node):
         return self.get_clock().now().nanoseconds * 1e-9
 
     def pose(self):
-        '''Fused pose now: correction o latest odom, pushed on by the last command.'''
-        return self.fusion.pose(self.now(), *self.cmd)
+        '''Fused pose now: correction o latest odom, pushed on by the wheels' own speed and
+        turn rate (odometry's twist), not the last command: the robot may not be doing
+        what it was told (a stalled pivot), and pushed on by the command the pose arrives
+        where the robot is not. With /odom at 10 Hz and the steering at 20, every other
+        tick is a push.'''
+        return self.fusion.pose(self.now(), self.odom_v, self.odom_w)
 
     # ---------------------------------------------------------------- commands
 
