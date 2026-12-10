@@ -22,8 +22,14 @@ defaults (the april worlds pass gazebo's):
                0.5 on both.
   pivot_w_min  the slowest turn on the spot (rad/s), at the end of a pivot. The robot's
                gear motors stall below a few rpm: 0.8 (11 rpm at the wheel). Gazebo: 0.25.
+  pivot_lead_sec  how long a turn on the spot coasts on after w = 0: the pivot stops that
+               much early. Gazebo's motors lag: 0.3. The robot's odometry shows the turn
+               rate at once, and a lead overshoots there: 0.0.
+  k_lateral, k_heading  the steering's feedback on the lane (1/m^2 and 1/m, times v):
+               25 and 6, tuned in gazebo. To try on the robot, which swings 2-3 cm.
 
-Arguments: use_sim_time (false), odom_topic (/odom), fix_alpha (0.2), pivot_w_min (0.8).
+Arguments: use_sim_time (false), odom_topic (/odom), fix_alpha (0.2), pivot_w_min (0.8),
+pivot_lead_sec (0.0), k_lateral (25.0), k_heading (6.0).
 
   ros2 topic pub --once /card/command std_msgs/msg/String "{data: start}"
 '''
@@ -51,9 +57,12 @@ def generate_launch_description():
             'cmd_topic': '/cmd_vel_stack',
             'start_spot': 1, 'calibrate_spot': 1,        # the dock, the lane's start
             'base_width': 0.1,                           # BASE_WIDTH in rosrider_node param/duckiebot.yaml
-            'control_hz': 20.0,                          # the board's odometry UPDATE_RATE
+            'control_hz': 20.0,                          # steering; /odom (UPDATE_RATE, 10 Hz) is carried between
             'fix_alpha': ParameterValue(LaunchConfiguration('fix_alpha'), value_type=float),
             'pivot_w_min': ParameterValue(LaunchConfiguration('pivot_w_min'), value_type=float),
+            'pivot_lead_sec': ParameterValue(LaunchConfiguration('pivot_lead_sec'), value_type=float),
+            'k_lateral': ParameterValue(LaunchConfiguration('k_lateral'), value_type=float),
+            'k_heading': ParameterValue(LaunchConfiguration('k_heading'), value_type=float),
             'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
         }],
         output='screen',
@@ -67,5 +76,11 @@ def generate_launch_description():
                               description='pull of each tag fix on the pose; gazebo: 0.5'),
         DeclareLaunchArgument('pivot_w_min', default_value='0.8',
                               description='slowest turn on the spot, rad/s; gazebo: 0.25'),
+        DeclareLaunchArgument('pivot_lead_sec', default_value='0.0',
+                              description='a pivot coasts on this long after w = 0; gazebo: 0.3'),
+        DeclareLaunchArgument('k_lateral', default_value='25.0',
+                              description='steering feedback on the lateral error'),
+        DeclareLaunchArgument('k_heading', default_value='6.0',
+                              description='steering feedback on the heading error'),
         carpet_driver,
     ])

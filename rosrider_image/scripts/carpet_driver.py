@@ -109,6 +109,7 @@ import yaml
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from nav_msgs.msg import Odometry
 from nav_msgs.msg import Path as PathMsg
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
@@ -383,6 +384,8 @@ class CarpetDriver(Node):
         # gap keeping: never closer than gap_m (centre to centre, along our path) behind a
         # peer that is on our path (within gap_lateral_m of it) up to gap_lookahead_m ahead
         self.gap_m = p('gap_m', 0.40)
+        # tunable while running: ros2 param set /carpet_driver k_lateral 15.0
+        self.add_on_set_parameters_callback(self.on_set_params)
         self.gap_lookahead = p('gap_lookahead_m', 1.5)
         self.gap_lateral = p('gap_lateral_m', 0.10)
         self.me = self.get_namespace().strip('/') or self.get_name()
@@ -1304,11 +1307,29 @@ class CarpetDriver(Node):
             w = -2.0 * e_head
         self.send(v, max(min(w, self.w_max), -self.w_max))
 
+    LIVE = {'k_lateral': 'k_lateral', 'k_heading': 'k_heading', 'ff_preview_sec': 'ff_preview',
+            'fix_alpha': 'fix_alpha', 'fix_alpha_still': 'fix_alpha_still',
+            'pivot_w_min': 'pivot_w_min', 'pivot_lead_sec': 'pivot_lead',
+            'pivot_settle_sec': 'pivot_settle', 'pivot_kp': 'pivot_kp'}
+
+    def on_set_params(self, params):
+        '''The gains above take effect at once (the next tick); others need a restart.'''
+        for prm in params:
+            if prm.name in self.LIVE:
+                setattr(self, self.LIVE[prm.name], float(prm.value))
+                self.get_logger().info(f'{prm.name} = {float(prm.value):g}')
+        return SetParametersResult(successful=True)
+
     def pivot_error(self, target, pose):
-        '''(error now, error once the turn has coasted out): the wheels keep turning about
-        pivot_lead_sec after w = 0, so the pivot is steered, and stopped, on the second.'''
+        '''(error now, error once the turn has coasted out). The wheels may keep turning
+        up to pivot_lead_sec after w = 0 (gazebo's motors do), so the pivot stops early on
+        the second. It only stops early, never turns back on it: where the turn rate
+        shows at once (the robot's odometry) the prediction overshoots, and turning back
+        on it flips the sign every step, a vibration on the spot. Past the target the
+        second is 0: coast.'''
         e = wrap(target - pose[2])
-        return e, wrap(e - self.odom_w * self.pivot_lead)
+        ep = wrap(e - self.odom_w * self.pivot_lead)
+        return e, (ep if ep * e > 0 else 0.0)
 
     def pivot_floor(self, w, e):
         '''w raised to pivot_w_min (the motors' slowest turn), but never more than turns
