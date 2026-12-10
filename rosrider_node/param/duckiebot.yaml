@@ -78,8 +78,8 @@
     AUTO_BRAKE: False
     # adc
     ADC_SYNC: True
-    ADC_MULTIPHASE: False
-    ADC_BIPHASE: True
+    ADC_MULTIPHASE: True
+    ADC_BIPHASE: False
     # inner loop
     CASCADED: True
     # physics, acceleration, velocity and friction
