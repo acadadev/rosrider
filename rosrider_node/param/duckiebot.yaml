@@ -73,7 +73,7 @@
     TRIM_MOTOR_K: 1.0
     TRIM_CONSTANT: 0.0
     # features
-    AUTO_SYNC: True
+    AUTO_SYNC: False
     AUTO_BIAS: True
     AUTO_BRAKE: False
     # adc
