@@ -57,6 +57,8 @@ def generate_launch_description():
             'cmd_topic': '/cmd_vel_stack',
             'start_spot': 1, 'calibrate_spot': 1,        # the dock, the lane's start
             'base_width': 0.1,                           # BASE_WIDTH in rosrider_node param/duckiebot.yaml
+            'speed_v_max': [0.2, 0.3, 0.4],              # m/s: speed_slow / _normal / _fast
+            'w_max': 4.0,                                # the mat's r 0.125 m turns at 0.4 m/s take 3.2 rad/s
             'control_hz': 20.0,                          # steering; /odom (UPDATE_RATE, 10 Hz) is carried between
             'fix_alpha': ParameterValue(LaunchConfiguration('fix_alpha'), value_type=float),
             'pivot_w_min': ParameterValue(LaunchConfiguration('pivot_w_min'), value_type=float),
