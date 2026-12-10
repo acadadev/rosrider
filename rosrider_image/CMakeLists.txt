@@ -12,6 +12,12 @@ install(
   DESTINATION share/${PROJECT_NAME}
 )
 
+# the carpet's road for programs (floor/make_floor.py --track)
+install(
+  FILES floor/floor_21x11_track.yaml
+  DESTINATION share/${PROJECT_NAME}/floor
+)
+
 install(PROGRAMS
   scripts/apriltag_overlay.py
   DESTINATION lib/${PROJECT_NAME}
