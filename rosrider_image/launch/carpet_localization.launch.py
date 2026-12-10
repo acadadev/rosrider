@@ -9,13 +9,16 @@ carpet_localization fits the corners of every mat tag in /detections (april.laun
 apriltag_node, on the raw /camera/image_raw) with camera_info's intrinsics, as
 apriltag_ros does -> /carpet_pose, in map. undistort_corners:=true would first undistort
 the corners with camera_info's d (equidistant); compare the fit rms (--log-level
-carpet_localization:=debug) before keeping it. The mat: 16 x 4 tags, 0.25 m apart, black
+carpet_localization:=debug) before keeping it. max_rms_px rejects fits whose corners miss
+by more than that on average: the robot's camera, fitted with K only, leaves 6-40 px (the
+pose is still within a few cm), so the robot's default (50) all but turns it off; gazebo's
+ideal camera fits under 3 px and passes 3. The mat: 16 x 4 tags, 0.25 m apart, black
 squares 0.12 m, tag 0 at the origin (rosrider_image/floor/mat_16x4_track.yaml). The
 fusion with odometry, and map -> odom, are carpet_driver's (carpet_driver.launch.py), which
 localizes idle as well.
 
 Arguments: use_sim_time (false), camera_info_topic (/camera/camera_info),
-undistort_corners (false).
+undistort_corners (false), max_rms_px (50.0).
 '''
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
@@ -33,6 +36,7 @@ def generate_launch_description():
         parameters=[{
             'nx': 16, 'ny': 4, 'pitch': 0.25, 'tag_size': 0.12,
             'undistort_corners': ParameterValue(LaunchConfiguration('undistort_corners'), value_type=bool),
+            'max_rms_px': ParameterValue(LaunchConfiguration('max_rms_px'), value_type=float),
             'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
         }],
         remappings=[('camera_info', LaunchConfiguration('camera_info_topic'))],
@@ -45,5 +49,7 @@ def generate_launch_description():
         DeclareLaunchArgument('camera_info_topic', default_value='/camera/camera_info'),
         DeclareLaunchArgument('undistort_corners', default_value='false',
                               description='K only (false), like apriltag_ros; true: undistort the corners with d'),
+        DeclareLaunchArgument('max_rms_px', default_value='50.0',
+                              description='reject fits worse than this (px rms); gazebo: 3.0'),
         carpet_localization,
     ])
