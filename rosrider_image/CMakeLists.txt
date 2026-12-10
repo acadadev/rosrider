@@ -28,11 +28,6 @@ install(PROGRAMS
 )
 
 install(PROGRAMS
-  scripts/apriltag_navigation.py
-  DESTINATION lib/${PROJECT_NAME}
-)
-
-install(PROGRAMS
   scripts/racetrack.py
   DESTINATION lib/${PROJECT_NAME}
 )
