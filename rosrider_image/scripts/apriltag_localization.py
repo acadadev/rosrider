@@ -8,6 +8,7 @@ floor-mounted AprilTags using weighted multi-tag fusion.
 """
 
 import threading
+import time
 
 import numpy as np
 import rclpy
@@ -15,6 +16,7 @@ import rclpy.duration
 import rclpy.time
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile
 from scipy.spatial.transform import Rotation as R
 from tf2_msgs.msg import TFMessage
 from tf2_ros import (
@@ -22,7 +24,6 @@ from tf2_ros import (
     ConnectivityException,
     ExtrapolationException,
     LookupException,
-    TransformListener,
 )
 
 
@@ -75,8 +76,15 @@ class GridLocalizationNode(Node):
         self.last_valid_time  = None   # rclpy.time.Time
 
         # TF
+        # Only camera -> base_link is looked up, and it is static: fill the buffer from /tf_static
+        # alone. A TransformListener would also deserialize every /tf message a second time
+        # (tags, odom, wheels: ~60 msgs/s) next to tf_callback's own /tf subscription.
         self.tf_buffer   = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.create_subscription(
+            TFMessage, '/tf_static', self._tf_static_callback,
+            QoSProfile(depth=100, history=HistoryPolicy.KEEP_LAST,
+                       durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self._tilt_logged = {}             # tag id -> last time its tilt discard was logged
 
         # Pub / Sub
         self.subscription = self.create_subscription(
@@ -118,6 +126,10 @@ class GridLocalizationNode(Node):
         y_world = -col * self.grid_spacing_y   # negative: grid expands in -Y
 
         return np.array([x_world, y_world, 0.0]), 0.0   # (position, yaw)
+
+    def _tf_static_callback(self, msg: TFMessage):
+        for t in msg.transforms:
+            self.tf_buffer.set_transform_static(t, 'tf_static')
 
     def tf_callback(self, msg: TFMessage) -> None:  # noqa: C901
         x_estimates:   list[float] = []
@@ -192,10 +204,15 @@ class GridLocalizationNode(Node):
                 roll_    = euler[2]
 
                 if abs(pitch) > self.tilt_threshold or abs(roll_) > self.tilt_threshold:
-                    self.get_logger().info(
-                        f'Tag {tag_id} discarded — tilt: '
-                        f'pitch={pitch:.2f} rad, roll={roll_:.2f} rad'
-                    )
+                    # At most every 5 s per tag: a tag seen at an angle is discarded every frame,
+                    # and each rclpy log call costs milliseconds (it inspects the caller's source).
+                    now_s = time.monotonic()
+                    if now_s - self._tilt_logged.get(tag_id, -1e9) > 5.0:
+                        self._tilt_logged[tag_id] = now_s
+                        self.get_logger().info(
+                            f'Tag {tag_id} discarded — tilt: '
+                            f'pitch={pitch:.2f} rad, roll={roll_:.2f} rad'
+                        )
                     continue
 
                 # 5. Project into world frame

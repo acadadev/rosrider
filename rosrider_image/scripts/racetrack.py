@@ -682,8 +682,10 @@ def main(args=None):
     signal.signal(signal.SIGTERM, _stop_signal)
     node = Racetrack()
     try:
-        while rclpy.ok():
-            rclpy.spin_once(node, timeout_sec=0.01)
+        # spin(), not a spin_once() loop: each spin_once() builds a new wait set and timeout timer,
+        # which cost ~1/3 of a Pi 4 core at 100 calls/s. SIGTERM/Ctrl+C still raise
+        # KeyboardInterrupt here: the node's timers wake the wait several times a second.
+        rclpy.spin(node)
     except KeyboardInterrupt:
         print('\n[stop] stopping robot')
     finally:

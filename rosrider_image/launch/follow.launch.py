@@ -17,8 +17,8 @@ def generate_launch_description():
             'odom_topic': '/odom',
             'use_sim_time': False,
             'rate_hz': 32.0,
-            'follow_ids': [0],                  # turn in place towards these
-            'approach_ids': [1, 2, 3, 4, 5, 6], # the six faces of one cube: come to it
+            'follow_ids': [550],                # turn in place towards these (cards are 500+)
+            'approach_ids': [551, 552, 553, 554, 555, 556],  # the six faces of one cube: come to it
             'cube_size': 0.15,                  # m: cube side (tags 0.12 m, see apriltag.yaml)
             # turning
             'k_turn': 7.0,              # rad/s per rad of error (was 5.0)

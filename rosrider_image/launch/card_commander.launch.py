@@ -14,8 +14,11 @@ def generate_launch_description():
             'use_sim_time': False,
             # cards: same family as the floor, IDs outside the floor range 0..63
             'family': '36h11',
-            'card_ids': [100, 101, 102, 103],
-            'card_commands': ['start', 'stop', 'program_follow', 'program_racetrack'],
+            # printed set: rosrider_image/cards/make_cards.py. All cards are 500+:
+            # 500-502 start/stop/estop, 510-512 speed, 520+ ADMIN, 550+ cube/follow (follow.launch.py)
+            'card_ids': [500, 501, 502, 510, 511, 512, 520, 521],
+            'card_commands': ['start', 'stop', 'estop', 'speed_slow', 'speed_normal', 'speed_fast',
+                              'program_follow', 'program_racetrack'],
             # filtering
             'min_margin': 50.0,
             'confirm_frames': 3,

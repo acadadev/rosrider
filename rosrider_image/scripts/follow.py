@@ -2,8 +2,8 @@
 """
 follow.py - follow a card (AprilTag): turn towards it, or come to a cube.
 
-  follow_ids   (default [0]): turn in place to keep the card straight ahead. No driving.
-  approach_ids (default [1, 2, 3, 4, 5, 6]): the six faces of ONE cube. Turn towards the
+  follow_ids   (default [550]): turn in place to keep the card straight ahead. No driving.
+  approach_ids (default [551, 552, 553, 554, 555, 556]): the six faces of ONE cube. Turn towards the
                cube and drive to it, stop stop_dist from the cube's centre. Any face (or
                several at once) counts; the centre is cube_size / 2 behind each face along
                the face's normal, faces seen in the same frame are averaged.
@@ -46,7 +46,7 @@ Same program interface as racetrack.py:
 
 Only run one program at a time: racetrack reacts to the same start/stop words.
 
-  python3 follow.py --ros-args -p follow_ids:="[0]" -p approach_ids:="[1,2,3,4,5,6]" -p cube_size:=0.15
+  python3 follow.py --ros-args -p follow_ids:="[550]" -p approach_ids:="[551,552,553,554,555,556]" -p cube_size:=0.15
 """
 import bisect
 import math
@@ -162,8 +162,13 @@ class Follow(Node):
         def p(name, default):
             return self.declare_parameter(name, default).value
 
-        follow_ids = [int(i) for i in p('follow_ids', [0])]
-        approach_ids = [int(i) for i in p('approach_ids', [1, 2, 3, 4, 5, 6])]
+        follow_ids = [int(i) for i in p('follow_ids', [550])]
+        approach_ids = [int(i) for i in p('approach_ids', [551, 552, 553, 554, 555, 556])]
+        floor = int(p('floor_tag_count', 64))          # IDs 0..floor-1 are the floor (carpet) tags
+        clash = sorted(i for i in follow_ids + approach_ids if 0 <= i < floor)
+        if clash:
+            raise ValueError(f'card IDs {clash} are floor tags (0..{floor - 1}): the robot would '
+                             f'chase the carpet. Cards are 500+, e.g. 550-556.')
         self.cube_size = p('cube_size', 0.15)           # m: cube side; 0 = flat cards
         self.cards = {i: Card(i, False) for i in follow_ids}
         cube = Card('cube', True)                       # all faces are one target
@@ -507,8 +512,10 @@ def main(args=None):
     signal.signal(signal.SIGTERM, _stop_signal)
     node = Follow()
     try:
-        while rclpy.ok():
-            rclpy.spin_once(node, timeout_sec=0.05)
+        # spin(), not a spin_once() loop: each spin_once() builds a new wait set and timeout timer,
+        # which cost ~1/3 of a Pi 4 core at 100 calls/s. SIGTERM/Ctrl+C still raise
+        # KeyboardInterrupt here: the node's timers wake the wait several times a second.
+        rclpy.spin(node)
     except KeyboardInterrupt:
         print('\n[stop] stopping robot')
     finally:

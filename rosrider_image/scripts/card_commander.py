@@ -5,7 +5,7 @@ card_commander.py - turn AprilTag "command cards" into words on /card/command.
 Reads /detections (apriltag_msgs/AprilTagDetectionArray) from apriltag_ros,
 maps card IDs to command words and publishes them as std_msgs/String:
 
-    card 100 -> 'start'      card 101 -> 'stop'      (set in the launch file)
+    card 500 -> 'start'      card 501 -> 'stop'      (set in the launch file; cards are 500+)
 
 Rules:
   - only exact codes (hamming == 0) with decision_margin >= min_margin count
@@ -51,7 +51,7 @@ class CardCommander(Node):
         detections_topic = p('detections_topic', '/detections')
         command_topic = p('command_topic', '/card/command')
         self.family = str(p('family', '36h11'))             # '' = any family
-        card_ids = list(p('card_ids', [100, 101]))
+        card_ids = list(p('card_ids', [500, 501]))
         card_commands = list(p('card_commands', ['start', 'stop']))
         self.min_margin = float(p('min_margin', 50.0))
         self.confirm_frames = int(p('confirm_frames', 3))
