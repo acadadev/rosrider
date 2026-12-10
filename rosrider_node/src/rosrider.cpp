@@ -10,6 +10,8 @@
 #include "rosrider_interfaces/msg/diagnostics.hpp"
 
 #include <tf2_ros/transform_broadcaster.h>
+#include <rcl/timer.h>
+#include <algorithm>
 
 #ifdef __cplusplus
 extern "C"{
@@ -25,6 +27,15 @@ extern "C"{
 
 #define MAX_I2C_READ_FAIL 512
 #define MAX_I2C_CHECKSUM_FAIL 512
+
+// poll lock gains. limits are a fraction of the poll period
+#define POLL_LOCK_KP 0.1
+#define POLL_LOCK_KI 0.002
+#define POLL_LOCK_SLEW 0.02             // most the phase moves in one poll: 2 ms at 10 hz
+#define POLL_LOCK_DRIFT 0.0005          // most clock drift it learns: 500 ppm
+#define POLL_LOCK_NEAR 0.02             // this close counts as locked, and the drift is learned
+#define POLL_LOCK_COUNT 20              // polls in a row to call it locked, or lost
+#define POLL_LAG_MAX 0.4                // lag limit. the phase error wraps at half a period
 
 using namespace std;
 using std::placeholders::_1;
@@ -95,6 +106,8 @@ class ROSRider : public rclcpp::Node {
 		    this->declare_parameter("DEBUG", false);
 		    this->declare_parameter("ROS2RPI_CONFIG", 0x0);
 		    this->declare_parameter("CMD_VEL_TOPIC", "cmd_vel");
+		    this->declare_parameter("POLL_LOCK", false);
+		    this->declare_parameter("POLL_LAG_MS", 20.0);
 
 		    // cached parameters
 		    i2c_enabled = this->get_parameter("I2C_ENABLED").as_bool();
@@ -223,7 +236,21 @@ class ROSRider : public rclcpp::Node {
       		cmd_sub = this->create_subscription<geometry_msgs::msg::Twist>(cmd_vel_topic, rclcpp::QoS(1), std::bind(&ROSRider::cmd_callback, this, _1));
 
 			// main timer
-			timer_i2c = this->create_wall_timer(1000ms / params_uint8[PARAM_UPDATE_RATE], std::bind(&ROSRider::timer_i2c_callback, this));
+			poll_period = NS_CONVERSION_CONSTANT / params_uint8[PARAM_UPDATE_RATE];
+			poll_period_set = poll_period;
+			timer_i2c = this->create_wall_timer(std::chrono::nanoseconds(poll_period), std::bind(&ROSRider::timer_i2c_callback, this));
+
+			// poll lock: the driver follows the board, so the board must not follow the driver
+			poll_lock = this->get_parameter("POLL_LOCK").as_bool();
+			poll_lag_ms = this->get_parameter("POLL_LAG_MS").as_double();
+			if(poll_lock && params_bool[PARAM_AUTO_SYNC]) {
+				RCLCPP_ERROR(this->get_logger(), "POLL_LOCK needs AUTO_SYNC: False, poll lock is off");
+				poll_lock = false;
+			}
+			if(!poll_lag_valid(poll_lag_ms)) {
+				poll_lag_ms = std::clamp(poll_lag_ms, 0.0, POLL_LAG_MAX * poll_period / 1e6);
+				RCLCPP_ERROR(this->get_logger(), "POLL_LAG_MS out of range, using %.1f", poll_lag_ms);
+			}
 
 		    auto param_change_callback = [this](std::vector<rclcpp::Parameter> parameters) {
 
@@ -237,6 +264,34 @@ class ROSRider : public rclcpp::Node {
 		            if(rclcpp::ParameterType::PARAMETER_NOT_SET == parameter_type) {
 		          	    result.successful = false;
 		            } else {
+
+		                // poll lock params belong to the driver, they are not sent to the board
+		                if(parameter.get_name() == "POLL_LOCK") {
+		                    if(parameter.as_bool() && this->get_parameter("AUTO_SYNC").as_bool()) {
+		                        result.successful = false;
+		                        result.reason = "POLL_LOCK needs AUTO_SYNC: False";
+		                    } else {
+		                        poll_lock = parameter.as_bool();
+		                        reset_poll_lock();
+		                    }
+		                    continue;
+		                }
+
+		                if(parameter.get_name() == "POLL_LAG_MS") {
+		                    if(poll_lag_valid(parameter.as_double())) {
+		                        poll_lag_ms = parameter.as_double();
+		                    } else {
+		                        result.successful = false;
+		                        result.reason = "POLL_LAG_MS out of range";
+		                    }
+		                    continue;
+		                }
+
+		                if(parameter.get_name() == "AUTO_SYNC" && parameter.as_bool() && poll_lock) {
+		                    result.successful = false;
+		                    result.reason = "AUTO_SYNC needs POLL_LOCK: False";
+		                    continue;
+		                }
 
 		                const ParamMetadata* metadata_ptr = get_param_metadata(parameter.get_name());
 
@@ -327,8 +382,17 @@ class ROSRider : public rclcpp::Node {
 
 	    int16_t phase_error;
 	    uint8_t packet_seq;
-	    uint8_t prev_packet_seq;
 	    int16_t last_good_seq = -1;     // seq of the last packet that passed the checksum, -1 = none yet
+	    int16_t last_good_phase = 0;    // its phase error, in rtc ticks
+	    uint32_t bad_polls = 0;         // polls lost since then, to a failed read or a bad checksum
+
+	    bool poll_lock;                 // shift our poll to follow the board's update
+	    double poll_lag_ms;             // how long after the board's update to poll
+	    int64_t poll_period;            // nominal poll period, ns
+	    int64_t poll_period_set;        // period the timer has now, ns
+	    double poll_drift = 0.0;        // learned clock drift, ns per poll
+	    bool poll_locked = false;
+	    int poll_lock_count = 0;        // polls in a row that disagree with poll_locked
 	    uint8_t packet_checksum;
 
 	    std::string odom_frame_id;
@@ -357,13 +421,27 @@ class ROSRider : public rclcpp::Node {
 
 			current_time = rclcpp::Clock().now();
 
+			// how late this poll woke up: timer's schedule against now
+			double late_ms = (poll_period_set - timer_i2c->time_until_trigger().count()) / 1e6;
+
+			// coast on the learned drift, a good packet corrects it below
+			if(poll_lock) { set_poll_period(poll_period + poll_drift); }
+
+			auto read_start = std::chrono::steady_clock::now();
 			uint8_t rs = read_status(fd);
+			double read_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - read_start).count();
+
 			if(rs != 0) { 
 				i2c_read_status_error_count++; 
+				RCLCPP_INFO(this->get_logger(), "Read Error: %s, late %.2f ms, read %.2f ms", strerror(rs), late_ms, read_ms);
 				if(i2c_read_status_error_count > MAX_I2C_READ_FAIL) { 
 					RCLCPP_INFO(this->get_logger(), "read_status_error threshold exceeded");
 					exit(0);
 				}
+				// status_buffer still holds the previous packet: do not process it again
+				bad_polls++;
+				prev_time = current_time;
+				return;
 			} else { 
 				i2c_read_status_error_count = 0; 
 			}
@@ -382,34 +460,34 @@ class ROSRider : public rclcpp::Node {
 
 				i2c_read_status_checksum_error_count = 0;
 
-                // if packet sequence has not incremented
-                if(packet_seq != (prev_packet_seq + 1)) {
+				last_good_phase = phase_error;
 
-            	    // if not rollover case
-                    if(!(packet_seq == 0 and prev_packet_seq == 255)) {
+				if(poll_lock) { update_poll_lock(late_ms); }
 
-                        if(packet_seq == prev_packet_seq) {
+				// steps since the last good packet. uint8_t arithmetic, so 255 -> 0 is one step.
+				// 0 = no good packet yet, or the same packet again
+				int seq_steps = (last_good_seq < 0) ? 0 : (uint8_t) (packet_seq - (uint8_t) last_good_seq);
 
-                        	// skip if same packet
-                        	RCLCPP_INFO(this->get_logger(), "Repeat SEQ: %d, SKIP", packet_seq);
+				if(last_good_seq >= 0 && seq_steps == 0) {
 
-							prev_time = current_time;
-							read_state = STATUS_SEQ_REPEAT;
+					// skip if same packet
+					RCLCPP_INFO(this->get_logger(), "Repeat SEQ: %d, SKIP", packet_seq);
 
-							// reset timer
-							// notice: on RPI5 with U24, this errs.
-                        	// timer_i2c.reset();
-                            return;
+					prev_time = current_time;
+					read_state = STATUS_SEQ_REPEAT;
+					return;
 
-                        } else {
-                        	// continue with warning
-                        	RCLCPP_INFO(this->get_logger(), "Jumped SEQ: %d, Prev: %d", packet_seq, prev_packet_seq);
-                            read_state = STATUS_SEQ_JUMP;
-                        }
-                    }    	
-                } else {
-                    read_state = STATUS_OK;
-                }
+				} else if(seq_steps > (int) bad_polls + 1) {
+
+					// more steps than the polls we know we lost: continue with warning
+					RCLCPP_INFO(this->get_logger(), "Jumped SEQ: %d, Prev: %d", packet_seq, last_good_seq);
+					read_state = STATUS_SEQ_JUMP;
+
+				} else {
+					read_state = STATUS_OK;
+				}
+
+				bad_polls = 0;
 
 				// first calculate odometry
 				encoder_left = status_buffer[3] + (status_buffer[2] << 8) + (status_buffer[1] << 16) + (status_buffer[0] << 24);
@@ -427,7 +505,6 @@ class ROSRider : public rclcpp::Node {
 				// this delta. The Pi's read interval jitters on a busy Pi (reads bunch up a few ms
 				// apart) and made the /odom speed spike; it is only the fallback now.
 				double delta_seconds;
-				int seq_steps = (last_good_seq < 0) ? 0 : (uint8_t) (packet_seq - (uint8_t) last_good_seq);
 				if(seq_steps >= 1 && seq_steps <= params_uint8[PARAM_ALLOWED_SKIP]) {
 					delta_seconds = seq_steps * UPDATE_PERIOD;
 				} else {
@@ -439,7 +516,12 @@ class ROSRider : public rclcpp::Node {
 	            quaternion_from_euler(0, 0, pose_theta);      
 
 	            // this is derived over packet age
-				rclcpp::Duration time_correction = rclcpp::Duration(0, ( ( phase_error / 32768.0 ) * NS_CONVERSION_CONSTANT ) );
+				// with poll lock a late poll can be past half a period, where the phase error wraps
+				// negative: the packet is that old, it is not from the future
+				int packet_age = phase_error;
+				if(poll_lock && packet_age < 0) { packet_age += UPDATE_PERIOD_RTC_TICKS; }
+
+				rclcpp::Duration time_correction = rclcpp::Duration(0, ( ( packet_age / 32768.0 ) * NS_CONVERSION_CONSTANT ) );
 
 				// this value will be used for stamping
 				corrected_time = current_time - time_correction;
@@ -594,7 +676,8 @@ class ROSRider : public rclcpp::Node {
 			} else {
 				i2c_read_status_checksum_error_count++;
 				read_state = STATUS_CHECKSUM_ERROR;
-				RCLCPP_INFO(this->get_logger(), "Checksum Error, Packet Seq: %d", packet_seq);
+				bad_polls++;
+				log_bad_packet(late_ms, read_ms);
 			}
 
 			if(i2c_read_status_checksum_error_count > MAX_I2C_CHECKSUM_FAIL) {
@@ -603,9 +686,72 @@ class ROSRider : public rclcpp::Node {
 			}
 
 			// notice: do not return without these
-			prev_packet_seq = packet_seq;
 			prev_time = current_time;
             
+		}
+
+		// POLL LOCK
+		// The board free runs (AUTO_SYNC: False) and reports how long ago it updated, in the phase
+		// error. We shift our own timer so each poll lands POLL_LAG_MS after the update: far from
+		// the update itself, where a read gets half of the old packet and half of the new one.
+		// Our own late wake-up is taken out first, so a busy Pi does not push the phase around.
+
+		bool poll_lag_valid(double lag_ms) const {
+			return lag_ms >= 0.0 && lag_ms <= POLL_LAG_MAX * poll_period / 1e6;
+		}
+
+		// the timer keeps its grid: the new period counts from the next scheduled poll
+		void set_poll_period(int64_t period) {
+			int64_t old_period;
+			if(rcl_timer_exchange_period(timer_i2c->get_timer_handle().get(), period, &old_period) == RCL_RET_OK) {
+				poll_period_set = period;
+			}
+		}
+
+		void reset_poll_lock() {
+			poll_drift = 0.0;
+			poll_locked = false;
+			poll_lock_count = 0;
+			set_poll_period(poll_period);
+		}
+
+		// call with a good packet only
+		void update_poll_lock(double late_ms) {
+
+			// how far from the lag we want, ns. positive: we poll too late. shortest way around
+			double error = (phase_error / 32768.0) * NS_CONVERSION_CONSTANT - (late_ms + poll_lag_ms) * 1e6;
+			error = std::remainder(error, (double) poll_period);
+
+			bool near = fabs(error) < POLL_LOCK_NEAR * poll_period;
+
+			if(near) {
+				double drift_limit = POLL_LOCK_DRIFT * poll_period;
+				poll_drift = std::clamp(poll_drift - POLL_LOCK_KI * error, -drift_limit, drift_limit);
+			}
+
+			double slew_limit = POLL_LOCK_SLEW * poll_period;
+			double correction = std::clamp(-POLL_LOCK_KP * error, -slew_limit, slew_limit);
+			set_poll_period(poll_period + poll_drift + correction);
+
+			if(near == poll_locked) {
+				poll_lock_count = 0;
+			} else if(++poll_lock_count >= POLL_LOCK_COUNT) {
+				poll_locked = near;
+				poll_lock_count = 0;
+				RCLCPP_INFO(this->get_logger(), "Poll lock %s, phase %d, %.2f ms off", poll_locked ? "LOCKED" : "LOST", phase_error, error / 1e6);
+			}
+		}
+
+		// a packet that failed the checksum: its phase against the last good packet's, how late the
+		// poll woke up, how long the read took, and the raw bytes (28 seq, 29-30 phase, 31 checksum)
+		void log_bad_packet(double late_ms, double read_ms) const {
+
+			char hex[sizeof(status_buffer) * 3 + 1];
+			for(size_t i = 0; i < sizeof(status_buffer); i++) { snprintf(hex + i * 3, 4, "%02X ", status_buffer[i]); }
+			hex[sizeof(status_buffer) * 3 - 1] = 0;
+
+			RCLCPP_INFO(this->get_logger(), "Checksum Error, Packet Seq: %d, last good: %d, phase %d (last good %d), late %.2f ms, read %.2f ms [%s]",
+			            packet_seq, last_good_seq, phase_error, last_good_phase, late_ms, read_ms, hex);
 		}
 
 	    void cmd_callback(const geometry_msgs::msg::Twist t) const {
