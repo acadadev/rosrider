@@ -1,8 +1,8 @@
 '''
 Copyright (c) 2026 Acada Robotics and Can Altineller
 
-april_localization: the robot's pose on the AprilTag mat. On the robot (localization_upstart)
-with the defaults; the gazebo april worlds include it with use_sim_time:=true and their
+carpet_localization: the robot's pose on the AprilTag mat. On the robot
+(carpet_localization_upstart) with the defaults; the gazebo april worlds include it with use_sim_time:=true and their
 rectified camera's camera_info.
 
 carpet_localization fits the corners of every mat tag in /detections (april.launch.py's
@@ -11,7 +11,7 @@ apriltag_ros does -> /carpet_pose, in map. undistort_corners:=true would first u
 the corners with camera_info's d (equidistant); compare the fit rms (--log-level
 carpet_localization:=debug) before keeping it. The mat: 16 x 4 tags, 0.25 m apart, black
 squares 0.12 m, tag 0 at the origin (rosrider_image/floor/mat_16x4_track.yaml). The
-fusion with odometry, and map -> odom, are carpet_driver's (loop.launch.py), which
+fusion with odometry, and map -> odom, are carpet_driver's (carpet_driver.launch.py), which
 localizes idle as well.
 
 Arguments: use_sim_time (false), camera_info_topic (/camera/camera_info),

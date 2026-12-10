@@ -1,10 +1,10 @@
 '''
 Copyright (c) 2026 Acada Robotics and Can Altineller
 
-loop: carpet_driver on the AprilTag mat. On the robot (loop_upstart) with the defaults;
+carpet_driver: drives the AprilTag mat's loop. On the robot (carpet_driver_upstart) with the defaults;
 the gazebo april worlds include it with use_sim_time:=true and their odometry.
 
-carpet_driver fuses /carpet_pose (april_localization.launch.py) with the odometry
+carpet_driver fuses /carpet_pose (carpet_localization.launch.py) with the odometry
 (odom_topic: the wheels' /odom) -> /carpet/fused_pose and map -> odom, and drives the
 mat's loop (rosrider_image/floor/mat_16x4_track.yaml: one clockwise lane round the edge
 cells, the dock on it by the top-left corner, facing east) on /card/command: start,

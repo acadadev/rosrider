@@ -5,9 +5,10 @@ program_switcher.py - switch the duckiebot between programs with a card.
 Listens on /card/command (words from card_commander.py) for program_<name> and
 starts / stops the systemd services of that program:
 
-    program_follow     stop loop_upstart, localization_upstart -> start follow_upstart
-    program_loop       stop follow_upstart -> start localization_upstart, wait until it
-                       is active, then start loop_upstart (carpet_driver on the mat)
+    program_follow     stop carpet_driver_upstart, carpet_localization_upstart -> start
+                       follow_upstart
+    program_loop       stop follow_upstart -> start carpet_localization_upstart, wait until
+                       it is active, then start carpet_driver_upstart (the mat's loop)
 
 Every other word (start, stop, speed_*) is for the running program and ignored here.
 A program that is already running is left alone. While a switch is in progress,
@@ -31,10 +32,10 @@ from std_msgs.msg import String
 
 # program -> (units to stop, units to start in this order)
 PROGRAMS = {
-    'follow': (['loop_upstart.service', 'localization_upstart.service'],
+    'follow': (['carpet_driver_upstart.service', 'carpet_localization_upstart.service'],
                ['follow_upstart.service']),
     'loop': (['follow_upstart.service'],
-             ['localization_upstart.service', 'loop_upstart.service']),
+             ['carpet_localization_upstart.service', 'carpet_driver_upstart.service']),
 }
 
 
