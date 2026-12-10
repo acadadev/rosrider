@@ -86,7 +86,8 @@ class CarpetLocalization(Node):
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.create_subscription(CameraInfo, 'camera_info', self.info_cb, 10)
-        self.create_subscription(AprilTagDetectionArray, 'detections', self.detections_cb, 10)
+        # depth 1: always the newest frame; a backlog would make every pose late
+        self.create_subscription(AprilTagDetectionArray, 'detections', self.detections_cb, 1)
         self.pub = self.create_publisher(PoseWithCovarianceStamped, pose_topic, 10)
         self.cam_pub = self.create_publisher(
             PoseStamped, p('camera_pose_topic', 'carpet_camera_pose').value, 10)
@@ -159,10 +160,15 @@ class CarpetLocalization(Node):
             r = r + 1e3
         return r
 
-    def initial_guesses(self, T_base_cam, pnp, now):
+    def fit(self, guess, T_base_cam, W, U):
+        return least_squares(self.residual, guess, args=(T_base_cam, W, U), loss='huber',
+                             f_scale=self.huber_px, x_scale=[0.1, 0.1, 0.1])
+
+    def rms(self, pose, T_base_cam, W, U):
+        return float(np.sqrt(np.mean(self.residual(pose, T_base_cam, W, U) ** 2)))
+
+    def initial_guesses(self, T_base_cam, pnp):
         guesses = []
-        if self.last and (now - self.last[0]).nanoseconds * 1e-9 < self.reuse_sec:
-            guesses.append(self.last[1])
         ok, rvecs, tvecs, _ = pnp
         for rv, tv in zip(rvecs, tvecs) if ok else ():
             T_cam_w = np.eye(4)
@@ -195,16 +201,22 @@ class CarpetLocalization(Node):
         if len(ids) >= self.cam_min_tags:
             self.publish_camera_pose(msg.header.stamp, pnp, W, U)
 
-        best = None
-        for g in self.initial_guesses(T_base_cam, pnp, stamp):
-            r = least_squares(self.residual, g, args=(T_base_cam, W, U), loss='huber',
-                              f_scale=self.huber_px, x_scale=[0.1, 0.1, 0.1])
-            if best is None or r.cost < best.cost:
-                best = r
-        if best is None:
-            return
+        # From the last pose, if it is fresh: a few steps away from the answer, where pnp's
+        # two solutions (the lens not modelled) are far and cost ~20 x the work. Only when
+        # there is none, or its fit is rejected, try pnp's solutions too.
+        best, rms = None, None
+        if self.last and (stamp - self.last[0]).nanoseconds * 1e-9 < self.reuse_sec:
+            best = self.fit(self.last[1], T_base_cam, W, U)
+            rms = self.rms(best.x, T_base_cam, W, U)
+        if best is None or rms > self.max_rms:
+            for g in self.initial_guesses(T_base_cam, pnp):
+                r = self.fit(g, T_base_cam, W, U)
+                if best is None or r.cost < best.cost:
+                    best = r
+            if best is None:
+                return
+            rms = self.rms(best.x, T_base_cam, W, U)
         res = self.residual(best.x, T_base_cam, W, U)
-        rms = float(np.sqrt(np.mean(res ** 2)))
         if rms > self.max_rms:
             self.get_logger().warn(f'fit rejected: rms {rms:.1f} px, tags {ids}',
                                    throttle_duration_sec=2.0)
