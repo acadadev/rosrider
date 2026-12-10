@@ -2,7 +2,7 @@
 """
 turn_response_test.py - does the board deliver the turn rate it is asked for?
 
-Puts racetrack (or any card program) in IDLE with a 'stop' on /card/command,
+Puts the loop (or any card program) in IDLE with a 'stop' on /card/command,
 waits until /program/state says IDLE, then drives a short step sequence on
 /cmd_vel_joy (twist_mux priority 100) and compares each commanded turn rate
 with /odom's measured one.
@@ -16,7 +16,7 @@ Per step it prints the mean measured w after skipping the first settle_sec
 Run on echo (domain 1), robot on the floor with room to drive ~3 m:
   ROS_DOMAIN_ID=1 python3 turn_response_test.py
   ROS_DOMAIN_ID=1 python3 turn_response_test.py --v 0.25 --step 1.5 --w 0.3 0.5 1.0 --spin 0.5 1.0
-Ctrl+C stops the robot. Racetrack stays IDLE afterwards: show the start card to resume.
+Ctrl+C stops the robot. The program stays IDLE afterwards: show the start card to resume.
 """
 import argparse
 import sys
@@ -112,7 +112,7 @@ def main():
                     print(f'program did not go IDLE (state {n.state}), aborting')
                     return 1
             print(f'program state: {n.state}')
-            n.spin_for(1.0)     # let racetrack's last zero commands pass
+            n.spin_for(1.0)     # let the program's last zero commands pass
 
         if not n.odom:
             print('no /odom received, aborting (check ROS_DOMAIN_ID=1)')
@@ -138,8 +138,8 @@ def main():
             reach = next((t - t0 for t, ow in allw if ow * w > 0 and abs(ow) >= abs(w) / 2), None)
             reach_s = f'{reach:.2f} s' if reach is not None else 'never'
             print(f'  {v:5.2f}  {w:+5.2f} | {mv:6.2f}  {mw:+6.2f}  {mw / w:5.2f} | {reach_s}')
-        print('\nratio = measured / commanded turn rate (1.00 = delivers what racetrack asks)')
-        print('racetrack stays IDLE: show the start card to resume')
+        print('\nratio = measured / commanded turn rate (1.00 = delivers what the program asks)')
+        print('the program stays IDLE: show the start card to resume')
     except KeyboardInterrupt:
         pass
     finally:

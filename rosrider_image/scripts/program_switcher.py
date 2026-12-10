@@ -5,14 +5,14 @@ program_switcher.py - switch the duckiebot between programs with a card.
 Listens on /card/command (words from card_commander.py) for program_<name> and
 starts / stops the systemd services of that program:
 
-    program_follow     stop racetrack_upstart, localization_upstart -> start follow_upstart
-    program_racetrack  stop follow_upstart -> start localization_upstart, wait until it
-                       is active, then start racetrack_upstart
+    program_follow     stop loop_upstart, localization_upstart -> start follow_upstart
+    program_loop       stop follow_upstart -> start localization_upstart, wait until it
+                       is active, then start loop_upstart (carpet_driver on the mat)
 
 Every other word (start, stop, speed_*) is for the running program and ignored here.
 A program that is already running is left alone. While a switch is in progress,
 further program cards are ignored. The current program is published (latched) on
-/program/active, e.g. "racetrack", "follow", "switching to follow", "failed: ...".
+/program/active, e.g. "loop", "follow", "switching to follow", "failed: ...".
 
 The node runs as user can, which may not start or stop system services by itself:
 a polkit rule must allow exactly these units (rosrider_sysinit:
@@ -31,10 +31,10 @@ from std_msgs.msg import String
 
 # program -> (units to stop, units to start in this order)
 PROGRAMS = {
-    'follow': (['racetrack_upstart.service', 'localization_upstart.service'],
+    'follow': (['loop_upstart.service', 'localization_upstart.service'],
                ['follow_upstart.service']),
-    'racetrack': (['follow_upstart.service'],
-                  ['localization_upstart.service', 'racetrack_upstart.service']),
+    'loop': (['follow_upstart.service'],
+             ['localization_upstart.service', 'loop_upstart.service']),
 }
 
 

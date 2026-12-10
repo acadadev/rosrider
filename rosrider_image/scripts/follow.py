@@ -33,7 +33,7 @@ While driving it steers continuously towards the card.
 Tag size matters: the distance comes from apriltag_ros, which assumes every tag is the
 size in apriltag.yaml (0.12 m). Print the cube's tags at that size (cube side > 0.12 m).
 
-Same program interface as racetrack.py:
+Same program interface as carpet_driver.py:
   commands (std_msgs/String on /card/command):
     start                 IDLE -> FOLLOW
     stop / estop          zero, then IDLE (until the next start)
@@ -44,7 +44,7 @@ Same program interface as racetrack.py:
   Boots straight into FOLLOW (start_enabled, default true).
   In IDLE nothing is published (after a few zeros), so the joystick can drive.
 
-Only run one program at a time: racetrack reacts to the same start/stop words.
+Only run one program at a time: carpet_driver reacts to the same start/stop words.
 
   python3 follow.py --ros-args -p follow_ids:="[550]" -p approach_ids:="[551,552,553,554,555,556]" -p cube_size:=0.15
 """

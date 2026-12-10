@@ -1,41 +1,37 @@
-import os
+'''
+Copyright (c) 2026 Acada Robotics and Can Altineller
 
-from ament_index_python.packages import get_package_share_directory
+april_localization: the robot's pose on the AprilTag mat, on the robot (localization_upstart).
+
+carpet_localization fits the corners of every mat tag in /detections (april.launch.py's
+apriltag_node, on the raw /camera/image_raw) with /camera/camera_info's intrinsics, as
+apriltag_ros does -> /carpet_pose, in map. undistort_corners:=true would first undistort
+the corners with camera_info's d (equidistant); compare the fit rms (--log-level
+carpet_localization:=debug) before keeping it. The mat: 16 x 4 tags,
+0.25 m apart, black squares 0.12 m, tag 0 at the origin (rosrider_image/floor/
+mat_16x4_track.yaml). The fusion with odometry, and map -> odom, are carpet_driver's
+(loop.launch.py), which localizes idle as well.
+'''
 from launch import LaunchDescription
 from launch_ros.actions import Node
 
+
 def generate_launch_description():
 
-    pkg_rosrider_image = get_package_share_directory('rosrider_image')
-
-    ekf_config_path = os.path.join(pkg_rosrider_image, 'param', 'ekf_odom_optical.yaml')
-
-    apriltag_localization = Node(
+    carpet_localization = Node(
         package='rosrider_image',
-        executable='apriltag_localization.py',
-        name='apriltag_localization',
-        parameters=[
-            {'map_frame': 'odom'},
-            {'base_frame': 'base_link'},
-            {'use_sim_time': False},
-            {'tilt_threshold_rad': 0.4},
-        ],
-        output='screen'
-    )
-
-    ekf_node = Node(
-        package='robot_localization',
-        executable='ekf_node',
-        name='ekf_local_node',
-        parameters=[
-            ekf_config_path,
-            {'use_sim_time': False}
-        ],
-        remappings=[('/odometry/filtered', '/odometry/filtered_local')],
-        output='screen'
+        executable='carpet_localization.py',
+        name='carpet_localization',
+        parameters=[{
+            'nx': 16, 'ny': 4, 'pitch': 0.25, 'tag_size': 0.12,
+            'undistort_corners': False,                  # K only, like apriltag_ros
+            'use_sim_time': False,
+        }],
+        remappings=[('camera_info', '/camera/camera_info')],
+        output='screen',
+        emulate_tty=True,
     )
 
     return LaunchDescription([
-        apriltag_localization,
-        ekf_node
+        carpet_localization,
     ])

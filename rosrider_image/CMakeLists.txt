@@ -28,13 +28,11 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# the floors' localization and loop: carpet_driver imports carpet_fusion from its own directory
 install(PROGRAMS
-  scripts/apriltag_localization.py
-  DESTINATION lib/${PROJECT_NAME}
-)
-
-install(PROGRAMS
-  scripts/racetrack.py
+  scripts/carpet_localization.py
+  scripts/carpet_fusion.py
+  scripts/carpet_driver.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

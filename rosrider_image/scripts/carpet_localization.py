@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+'''
+Copyright (c) 2026 Acada Robotics and Can Altineller
+
+carpet_localization.py - the robot's pose on an AprilTag floor: the printed carpet
+(rosrider_image/floor/make_floor.py) or the mat, by the grid parameters below.
+
+The carpet is a grid of nx x ny cells of `pitch` m. The tag in cell (i, j) has id
+j * nx + i, and its centre is at x = i * pitch, y = -j * pitch in the carpet frame
+(origin at the centre of tag 0, x along i, y against j, z up). Every tag is printed
+the same way up: the top of the tag points to +y. Ids nx * ny and above are not
+carpet tags (cards are 500 and up) and are ignored.
+
+Each frame, the corners of every carpet tag in /detections are fitted together: the
+robot's x, y and yaw on the floor (base frame on the floor, level) are found that make
+the camera, at its mounting from TF, see the corners where apriltag found them. Many
+tags give one tight fit, a single tag still gives a pose. No per-tag pose and no tag
+size parameter is used, so apriltag's `size` does not matter here.
+
+The corners are used as apriltag found them, with camera_info's P (or K): on gazebo's
+rectified image, and on the robot's raw image as apriltag_ros does (its pnp uses fx, fy,
+cx, cy only), which places the tags right. With undistort_corners true, the corners are
+first undistorted with camera_info's distortion_model (equidistant or plumb_bob) and d,
+the corners alone, not the image; that does nothing where d is all zero.
+
+Publishes geometry_msgs/PoseWithCovarianceStamped on `pose_topic`, in `frame_id`,
+stamped with the image's time; the covariance comes from the fit.
+
+For calibrate_optical (carpet_driver.py), also the camera's own full 6-DoF pose (its
+optical frame, in `frame_id`) on `camera_pose_topic`, from the tag corners alone (PnP, no
+mount assumed; one tag is enough), and, latched, the
+mount it uses from TF (the urdf camera_joint, base_frame <- optical frame) on
+`camera_mount_topic`, to compare with. Nothing here uses the camera pose.
+'''
+
+import cv2
+import numpy as np
+import rclpy
+from apriltag_msgs.msg import AprilTagDetectionArray
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.time import Time
+from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation as R
+from sensor_msgs.msg import CameraInfo
+from tf2_ros import Buffer, TransformException, TransformListener
+
+# Corners of a tag in its own printed frame (x to the tag's right, y to its top, in
+# units of half the black square), in the order apriltag reports them.
+CORNERS = np.array([[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]])
+
+
+def planar(x, y, yaw):
+    c, s = np.cos(yaw), np.sin(yaw)
+    T = np.eye(4)
+    T[:2, :2] = [[c, -s], [s, c]]
+    T[:2, 3] = [x, y]
+    return T
+
+
+class CarpetLocalization(Node):
+
+    def __init__(self):
+        super().__init__('carpet_localization')
+        p = self.declare_parameter
+        self.nx = p('nx', 21).value
+        self.ny = p('ny', 11).value
+        self.pitch = p('pitch', 0.25).value              # m between tag centres
+        self.tag = p('tag_size', 0.10).value             # m, edge of the black square
+        self.base_frame = p('base_frame', 'base_footprint').value
+        self.frame_id = p('frame_id', 'map').value       # the carpet frame
+        self.min_margin = p('min_decision_margin', 20.0).value
+        self.max_rms = p('max_rms_px', 3.0).value        # reject fits worse than this
+        self.huber_px = p('huber_px', 1.5).value
+        self.px_sigma = p('pixel_sigma', 1.0).value      # floor on the corner noise
+        self.reuse_sec = p('reuse_sec', 0.5).value       # start from the last pose if newer
+        pose_topic = p('pose_topic', 'carpet_pose').value
+        self.cam_min_tags = p('camera_pose_min_tags', 1).value
+        self.undistort_on = p('undistort_corners', False).value
+
+        self.K, self.undistort = None, None
+        self.T_base_cam = {}                             # camera frame -> 4x4, static
+        self.last = None                                 # (Time, np.array([x, y, yaw]))
+
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.create_subscription(CameraInfo, 'camera_info', self.info_cb, 10)
+        self.create_subscription(AprilTagDetectionArray, 'detections', self.detections_cb, 10)
+        self.pub = self.create_publisher(PoseWithCovarianceStamped, pose_topic, 10)
+        self.cam_pub = self.create_publisher(
+            PoseStamped, p('camera_pose_topic', 'carpet_camera_pose').value, 10)
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.mount_pub = self.create_publisher(
+            PoseStamped, p('camera_mount_topic', 'carpet_camera_mount').value, latched)
+        self.get_logger().info(
+            f'carpet {self.nx} x {self.ny}, pitch {self.pitch} m, tag {self.tag} m, '
+            f'{self.base_frame} in {self.frame_id} -> {pose_topic}')
+
+    def info_cb(self, msg):
+        P = np.array(msg.p).reshape(3, 4)
+        self.K = P[:, :3].copy() if P[0, 0] > 0 else np.array(msg.k).reshape(3, 3)
+        # a raw image: undistort the corners into P (the fit then works as on a rectified one)
+        d = np.array(msg.d, float)
+        if self.undistort_on and d.size and np.any(d != 0.0):
+            self.undistort = (msg.distortion_model, np.array(msg.k).reshape(3, 3), d,
+                              np.array(msg.r).reshape(3, 3))
+        else:
+            self.undistort = None
+
+    def undistorted(self, U):
+        '''Corner pixels (n x 2) of a raw image -> pixels of the rectified (P) image.'''
+        if self.undistort is None:
+            return U
+        model, K, d, Rr = self.undistort
+        pts = U.reshape(-1, 1, 2)
+        if model == 'equidistant':
+            out = cv2.fisheye.undistortPoints(pts, K, d[:4], R=Rr, P=self.K)
+        else:
+            out = cv2.undistortPoints(pts, K, d, R=Rr, P=self.K)
+        return out.reshape(-1, 2)
+
+    def camera_mount(self, frame):
+        if frame not in self.T_base_cam:
+            try:
+                t = self.tf_buffer.lookup_transform(self.base_frame, frame, Time())
+            except TransformException as e:
+                self.get_logger().warn(f'no TF {self.base_frame} <- {frame} yet: {e}',
+                                       throttle_duration_sec=5.0)
+                return None
+            q, v = t.transform.rotation, t.transform.translation
+            T = np.eye(4)
+            T[:3, :3] = R.from_quat([q.x, q.y, q.z, q.w]).as_matrix()
+            T[:3, 3] = [v.x, v.y, v.z]
+            self.T_base_cam[frame] = T
+            m = PoseStamped()
+            m.header.frame_id = self.base_frame
+            m.header.stamp = t.header.stamp
+            m.pose.position.x, m.pose.position.y, m.pose.position.z = v.x, v.y, v.z
+            m.pose.orientation = q
+            self.mount_pub.publish(m)
+        return self.T_base_cam[frame]
+
+    def tag_corners(self, tag_id):
+        i, j = tag_id % self.nx, tag_id // self.nx
+        c = np.array([i * self.pitch, -j * self.pitch])
+        return np.c_[c + CORNERS * self.tag / 2, np.zeros(4)]
+
+    def project(self, pose, T_base_cam, W):
+        T_w_cam = planar(*pose) @ T_base_cam
+        Xc = (W - T_w_cam[:3, 3]) @ T_w_cam[:3, :3]      # world -> camera
+        uv = Xc @ self.K.T
+        return uv[:, :2] / uv[:, 2:3], Xc[:, 2]
+
+    def residual(self, pose, T_base_cam, W, U):
+        uv, z = self.project(pose, T_base_cam, W)
+        r = (uv - U).ravel()
+        if np.any(z <= 0):                               # behind the camera: push away
+            r = r + 1e3
+        return r
+
+    def initial_guesses(self, T_base_cam, pnp, now):
+        guesses = []
+        if self.last and (now - self.last[0]).nanoseconds * 1e-9 < self.reuse_sec:
+            guesses.append(self.last[1])
+        ok, rvecs, tvecs, _ = pnp
+        for rv, tv in zip(rvecs, tvecs) if ok else ():
+            T_cam_w = np.eye(4)
+            T_cam_w[:3, :3] = cv2.Rodrigues(rv)[0]
+            T_cam_w[:3, 3] = tv.ravel()
+            T_w_base = np.linalg.inv(T_cam_w) @ np.linalg.inv(T_base_cam)
+            yaw = np.arctan2(T_w_base[1, 0], T_w_base[0, 0])
+            guesses.append(np.array([T_w_base[0, 3], T_w_base[1, 3], yaw]))
+        return guesses
+
+    def detections_cb(self, msg):
+        if self.K is None:
+            return
+        T_base_cam = self.camera_mount(msg.header.frame_id)
+        if T_base_cam is None:
+            return
+        W, U, ids = [], [], []
+        for d in msg.detections:
+            if d.id >= self.nx * self.ny or d.hamming > 0 or d.decision_margin < self.min_margin:
+                continue
+            W.append(self.tag_corners(d.id))
+            U.append([[c.x, c.y] for c in d.corners])
+            ids.append(d.id)
+        if not ids:
+            return
+        W, U = np.vstack(W), self.undistorted(np.array(U, float).reshape(-1, 2))
+        stamp = Time.from_msg(msg.header.stamp)
+
+        pnp = cv2.solvePnPGeneric(W, U, self.K, None, flags=cv2.SOLVEPNP_IPPE)
+        if len(ids) >= self.cam_min_tags:
+            self.publish_camera_pose(msg.header.stamp, pnp, W, U)
+
+        best = None
+        for g in self.initial_guesses(T_base_cam, pnp, stamp):
+            r = least_squares(self.residual, g, args=(T_base_cam, W, U), loss='huber',
+                              f_scale=self.huber_px, x_scale=[0.1, 0.1, 0.1])
+            if best is None or r.cost < best.cost:
+                best = r
+        if best is None:
+            return
+        res = self.residual(best.x, T_base_cam, W, U)
+        rms = float(np.sqrt(np.mean(res ** 2)))
+        if rms > self.max_rms:
+            self.get_logger().warn(f'fit rejected: rms {rms:.1f} px, tags {ids}',
+                                   throttle_duration_sec=2.0)
+            return
+        x, y, yaw = best.x
+        yaw = (yaw + np.pi) % (2 * np.pi) - np.pi
+        self.last = (stamp, np.array([x, y, yaw]))
+
+        dof = max(res.size - 3, 1)
+        s2 = max(float(res @ res) / dof, self.px_sigma ** 2)
+        J = best.jac
+        try:
+            C = np.linalg.inv(J.T @ J) * s2
+        except np.linalg.LinAlgError:
+            return
+        cov = np.zeros((6, 6))
+        cov[np.ix_([0, 1, 5], [0, 1, 5])] = C
+        # z, roll, pitch: on the flat carpet these are known (0), not unknown; a large
+        # value here makes rviz draw a huge ellipsoid and orientation discs
+        cov[2, 2] = cov[3, 3] = cov[4, 4] = 1e-6
+
+        out = PoseWithCovarianceStamped()
+        out.header.stamp = msg.header.stamp
+        out.header.frame_id = self.frame_id
+        out.pose.pose.position.x = float(x)
+        out.pose.pose.position.y = float(y)
+        q = R.from_euler('z', yaw).as_quat()
+        o = out.pose.pose.orientation
+        o.x, o.y, o.z, o.w = (float(v) for v in q)
+        out.pose.covariance = cov.ravel().tolist()
+        self.pub.publish(out)
+        self.get_logger().debug(f'x {x:.3f} y {y:.3f} yaw {np.degrees(yaw):.1f} '
+                                f'rms {rms:.2f} px, {len(ids)} tags')
+
+    def publish_camera_pose(self, stamp, pnp, W, U):
+        '''The camera's 6-DoF pose from the corners alone: the better IPPE solution,
+        refined (Levenberg-Marquardt) on all corners.'''
+        ok, rvecs, tvecs, errs = pnp
+        if not ok or not len(rvecs):
+            return
+        k = int(np.argmin(np.ravel(errs))) if errs is not None and len(errs) else 0
+        rv, tv = cv2.solvePnPRefineLM(W, U, self.K, None, rvecs[k].copy(), tvecs[k].copy())
+        R_cw = cv2.Rodrigues(rv)[0]
+        uv, _ = cv2.projectPoints(W, rv, tv, self.K, None)
+        if float(np.sqrt(np.mean((uv.reshape(-1, 2) - U) ** 2))) > self.max_rms:
+            return
+        pos = -R_cw.T @ tv.ravel()                       # camera in the carpet frame
+        out = PoseStamped()
+        out.header.stamp = stamp
+        out.header.frame_id = self.frame_id
+        out.pose.position.x, out.pose.position.y, out.pose.position.z = (float(v) for v in pos)
+        o = out.pose.orientation
+        o.x, o.y, o.z, o.w = (float(v) for v in R.from_matrix(R_cw.T).as_quat())
+        self.cam_pub.publish(out)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = CarpetLocalization()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

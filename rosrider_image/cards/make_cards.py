@@ -43,8 +43,8 @@ CARDS = [
     (510, 'SPEED SLOW',        'SLOW SPEED',                        'ANY PROGRAM',      False),
     (511, 'SPEED NORMAL',      'NORMAL SPEED',                      'ANY PROGRAM',      False),
     (512, 'SPEED FAST',        'FAST SPEED',                        'ANY PROGRAM',      False),
-    (520, 'PROGRAM FOLLOW',    'STOP RACETRACK, START FOLLOW',      'SWITCHES PROGRAM', True),
-    (521, 'PROGRAM RACETRACK', 'STOP FOLLOW, START RACETRACK',      'SWITCHES PROGRAM', True),
+    (520, 'PROGRAM FOLLOW',    'STOP LOOP, START FOLLOW',           'SWITCHES PROGRAM', True),
+    (521, 'PROGRAM LOOP',      'STOP FOLLOW, START LOOP',           'SWITCHES PROGRAM', True),
 ]
 
 _DICT = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11)

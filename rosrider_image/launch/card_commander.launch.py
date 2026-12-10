@@ -18,7 +18,7 @@ def generate_launch_description():
             # 500-502 start/stop/estop, 510-512 speed, 520+ ADMIN, 550+ cube/follow (follow.launch.py)
             'card_ids': [500, 501, 502, 510, 511, 512, 520, 521],
             'card_commands': ['start', 'stop', 'estop', 'speed_slow', 'speed_normal', 'speed_fast',
-                              'program_follow', 'program_racetrack'],
+                              'program_follow', 'program_loop'],
             # filtering
             'min_margin': 50.0,
             'confirm_frames': 3,
@@ -32,7 +32,7 @@ def generate_launch_description():
         emulate_tty=True,
     )
 
-    # program_follow / program_racetrack cards: stop one program's services, start the other's
+    # program_follow / program_loop cards: stop one program's services, start the other's
     program_switcher = Node(
         package='rosrider_image',
         executable='program_switcher.py',

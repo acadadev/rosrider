@@ -6,7 +6,7 @@ from launch_ros.actions import Node
 def generate_launch_description():
 
     # follow -> /cmd_vel_stack (priority 10) -> twist_mux (in the rosrider service) -> /cmd_vel
-    # Run this OR racetrack, not both: they react to the same start / stop words.
+    # Run this OR the loop (loop.launch.py), not both: they react to the same start / stop words.
 
     follow = Node(
         package='rosrider_image',
