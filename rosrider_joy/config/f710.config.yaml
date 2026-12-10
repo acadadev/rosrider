@@ -1,0 +1,32 @@
+# Logitech F710 in DirectInput mode (switch on the back at "D"), read by joy_node.
+# Buttons: 0 X, 1 A, 2 B, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Back, 9 Start, 10 L3, 11 R3
+# Axes:    0 left X, 1 left Y, 2 right X, 3 right Y, 4 d-pad X, 5 d-pad Y
+rosrider_joy_node:
+  ros__parameters:
+    axis_linear:
+      x: 1
+    scale_linear:
+      x: 0.5
+    scale_linear_turbo:
+      x: 1.0
+    axis_angular:
+      yaw: 2
+    scale_angular:
+      yaw: 2.0
+    scale_angular_turbo:
+      yaw: 3.14
+    enable_button: 4          # LB: hold to drive
+    enable_turbo_button: 5    # RB: hold for turbo
+
+    # X + A + B + Y together toggles unlocked mode (drive without holding LB).
+    unlock_buttons: [0, 1, 2, 3]
+
+    # Tap A to drive the next robot in the list.
+    switch_robot_button: 1
+    cmd_vel_topics: ['/ottobot/cmd_vel', '/duckiebot/cmd_vel']
+
+    # Robots ask for vibration on these (rosrider_interfaces/msg/Rumble), same order as
+    # cmd_vel_topics. Only the robot being driven is played.
+    rumble_topics: ['/ottobot/joy_rumble', '/duckiebot/joy_rumble']
+    # Buzz on unlock (long), lock (short) and switch (1 pulse = ottobot, 2 = duckiebot).
+    rumble_events: true
