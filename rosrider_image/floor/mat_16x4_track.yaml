@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Acada Robotics and Can Altineller
+#
+# The 16 x 4 AprilTag mat (gazebo world_april.sdf): one robot, one lane, the dock on it.
+# Same format as floor_21x11_track.yaml (carpet_driver.py reads both); the parts the mat
+# has no use for (second lane, spur, junction, stop lines, zones) are left out.
+#
+#   tag 0                                              tag 15
+#    o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o
+#      D>---------------------------------------------------.
+#    o |o   o   o   o   o   o   o   o   o   o   o   o   o   o  | o
+#      |                                                        |
+#    o |o   o   o   o   o   o   o   o   o   o   o   o   o   o  | o
+#      '---------------------------------------------------<--'
+#    o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o
+#
+# The lane runs clockwise through the centres of the edge cells (y -0.125 and -0.625,
+# x 0.125 and 3.625), corners of radius 0.125. The dock (spot 1) is on the lane at its
+# start, s 0, by the top-left corner, facing east (along the lane): start drives on from
+# it, dock drives round to it and stops there.
+carpet: {nx: 16, ny: 4, pitch: 0.25, tag_size: 0.12, id: j * nx + i, tag_centre: '[i * pitch, -j * pitch]',
+  frame: 'origin at the centre of tag 0, x along i, y against j, z up'}
+lanes:
+  loop:
+    direction: clockwise
+    length: 7.7854
+    segments:
+    - {type: line, start: [0.25, -0.125], end: [3.5, -0.125]}
+    - {type: arc, centre: [3.5, -0.25], radius: 0.125, start_deg: 90.0, sweep_deg: -90.0}
+    - {type: line, start: [3.625, -0.25], end: [3.625, -0.5]}
+    - {type: arc, centre: [3.5, -0.5], radius: 0.125, start_deg: 0.0, sweep_deg: -90.0}
+    - {type: line, start: [3.5, -0.625], end: [0.25, -0.625]}
+    - {type: arc, centre: [0.25, -0.5], radius: 0.125, start_deg: -90.0, sweep_deg: -90.0}
+    - {type: line, start: [0.125, -0.5], end: [0.125, -0.25]}
+    - {type: arc, centre: [0.25, -0.25], radius: 0.125, start_deg: 180.0, sweep_deg: -90.0}
+lines: []
+parking_spots:
+- {n: 1, centre: [0.25, -0.125], yaw_deg: 0.0, lane: loop, s: 0.0}
