@@ -24,7 +24,7 @@ def generate_launch_description():
                     'width': 640,
                     'height': 400,
                     'format': 'YUYV',
-                    'FrameDurationLimits': [50000, 50000]   # 20 Hz (was 100000 = 10 Hz)
+                    'FrameDurationLimits': [100000, 100000]   # 10 Hz (50000 = 20 Hz)
                 }
             ],
             remappings=[
