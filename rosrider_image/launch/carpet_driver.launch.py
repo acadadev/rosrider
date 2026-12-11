@@ -21,7 +21,8 @@ defaults (the april worlds pass gazebo's):
                are exact: 0.5. Standing still the fixes do not jump: fix_alpha_still,
                0.5 on both.
   pivot_w_min  the slowest turn on the spot (rad/s), at the end of a pivot. The robot's
-               gear motors stall below a few rpm: 0.8 (11 rpm at the wheel). Gazebo: 0.25.
+               gear motors stall below a few rpm, and the board kicks them off (STATIC_KICK)
+               only above SCV_LATCH_THRESHOLD, 1.37 rad/s here: 1.5. Gazebo: 0.25.
   pivot_lead_sec  how long a turn on the spot coasts on after w = 0: the pivot stops that
                much early. Gazebo's motors lag: 0.3. The robot's odometry shows the turn
                rate at once, and a lead overshoots there: 0.0.
@@ -32,7 +33,7 @@ defaults (the april worlds pass gazebo's):
   k_lateral, k_heading  the steering's feedback on the lane (1/m^2 and 1/m, times v):
                25 and 6, tuned in gazebo. To try on the robot, which swings 2-3 cm.
 
-Arguments: use_sim_time (false), odom_topic (/odom), fix_alpha (0.2), pivot_w_min (0.8),
+Arguments: use_sim_time (false), odom_topic (/odom), fix_alpha (0.2), pivot_w_min (1.5),
 pivot_lead_sec (0.0), pivot_tol_deg (6.0), k_lateral (25.0), k_heading (6.0).
 
   ros2 topic pub --once /card/command std_msgs/msg/String "{data: start}"
@@ -81,7 +82,7 @@ def generate_launch_description():
         DeclareLaunchArgument('odom_topic', default_value='/odom'),
         DeclareLaunchArgument('fix_alpha', default_value='0.2',
                               description='pull of each tag fix on the pose; gazebo: 0.5'),
-        DeclareLaunchArgument('pivot_w_min', default_value='0.8',
+        DeclareLaunchArgument('pivot_w_min', default_value='1.5',
                               description='slowest turn on the spot, rad/s; gazebo: 0.25'),
         DeclareLaunchArgument('pivot_lead_sec', default_value='0.0',
                               description='a pivot coasts on this long after w = 0; gazebo: 0.3'),
