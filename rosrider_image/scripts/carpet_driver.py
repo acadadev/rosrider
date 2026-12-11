@@ -51,7 +51,10 @@ Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
     calibrate_spin        to the same spot, facing as parked; then turns on the spot,
                           calibrate_spin_turns counterclockwise, then as many clockwise.
                           Tag fixes against wheel odometry give the effective wheel
-                          separation (odometry's yaw / the tags' yaw x base_width).
+                          separation (odometry's yaw / the tags' yaw x base_width). It
+                          takes the wheel size as right: odometry's distance off by a
+                          factor (calibrate_trim's odom_scale) puts its turns off by the
+                          same, so set WHEEL_DIA first.
     calibrate_optical     to the same spot, facing as parked; then stands still at
                           2 x calibrate_optical_stops headings round the circle (pivoting
                           between them), each time taking the camera's own 6-DoF pose
@@ -64,11 +67,21 @@ Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
                           is where it shows. Height and tilt assume the lens (K) is right.
                           The floor homography is this mount and K; this checks it on
                           the carpet instead of a calibration pad.
-  All three are output only: nothing is set on the robot, the urdf or any parameter. The
-  results go to the log, to carpet/calibration (latched) and are appended to one history
-  file per routine, calibrate_history with {kind} = trim, spin or optical
-  (~/.ros/calibrate_trim.yaml etc.); then the robot is on calibrate_spot again, facing as
-  parked, idle.
+  All three only measure and report: nothing is set on the robot, the urdf or any
+  parameter. Each result goes to the log, to carpet/calibration (latched), and is appended
+  to its routine's history file, calibrate_history with {kind} = trim, spin or optical:
+  on the robot (user can) /home/can/.ros/calibrate_trim.yaml, calibrate_spin.yaml and
+  calibrate_optical.yaml. Then the robot is on calibrate_spot again, facing as parked, idle.
+  Where a result would go, by hand, once runs agree with each other:
+    trim     trim_change: add it to TRIM_CONSTANT (rosrider_node; + curves left). Takes
+             effect at once with ros2 param set; to keep it, also param/duckiebot.yaml.
+             odom_scale: WHEEL_DIA x odom_scale (duckiebot.yaml; read at start: restart
+             rosrider). Check it with a tape measure first.
+    spin     base_width_effective_m: BASE_WIDTH (duckiebot.yaml, restart rosrider) and
+             carpet_driver's base_width (carpet_driver.launch.py). After WHEEL_DIA.
+    optical  measured_minus_urdf: how far the urdf's camera_joint (rosrider_description
+             urdf/duckiebot.urdf) is from the camera as built. It does not change the urdf;
+             correcting the urdf by it moves the floor homography, so every carpet pose.
     reverse               switch lanes and so direction: brake, turn to face the other
                           lane, across, turn to its direction, go on round (two lanes only)
     dock / dock_N         park on spot N (default start_spot). Carpet: leave the loop at
@@ -133,6 +146,22 @@ def cam_angles(Rm):
     ax = Rm[:, 2]
     return (math.asin(max(-1.0, min(1.0, -ax[2]))), math.atan2(-Rm[2, 0], -Rm[2, 1]),
             math.atan2(ax[1], ax[0]))
+
+
+def spin_turned(fix_t, fix_yaw, odo_t, odo_cum):
+    '''How far the robot turned between the first and the last tag fix, by the tags and by
+    odometry (rad), and the tags' yaw unwrapped. Odometry's turn comes from its own unwrapped
+    yaw (odo_cum, summed at every odometry message), interpolated to the fix times. The tags'
+    yaw is unwrapped against it: their difference changes little from one fix to the next
+    however long the gap, where the yaw itself can turn more than half a turn between two fixes
+    (no tag in view), which unwrapping on its own takes for a turn the other way.'''
+    oy = np.interp(fix_t, odo_t, odo_cum)
+    d = np.empty(len(fix_t))
+    d[0] = wrap(fix_yaw[0] - oy[0])
+    for i in range(1, len(fix_t)):
+        d[i] = d[i - 1] + wrap(fix_yaw[i] - oy[i] - d[i - 1])
+    ty = oy + d
+    return float(ty[-1] - ty[0]), float(oy[-1] - oy[0]), ty
 
 
 def line(a, b):
@@ -635,7 +664,8 @@ class CarpetDriver(Node):
         self.state = 'CALIBRATE'
         if self.cal_kind == 'spin':
             self.cal = {'kind': 'spin', 'phase': 'settle', 't': self.now(), 'dir': 1,
-                        'fixes': [], 'last_fix': None, 'acc': 0.0, 'yaw_last': None}
+                        'fixes': [], 'last_fix': None, 'acc': 0.0, 'yaw_last': None,
+                        'odo': [], 'cum': 0.0, 'odo_t': None, 'turned': {}}
             self.get_logger().info(f'calibrate spin: settling {self.cal_settle} s')
             self.publish_state()
             return
@@ -785,10 +815,14 @@ class CarpetDriver(Node):
     def spin_tick(self, pose, c, now, dt):
         '''settle -> spin counterclockwise spin_turns -> brake -> settle -> the same
         clockwise -> report, face north, done.'''
-        yaw = self.odom_hist[-1][1][2]
+        t_odo, (_, _, yaw) = self.odom_hist[-1]
         if c['yaw_last'] is not None:
             c['acc'] += wrap(yaw - c['yaw_last'])        # odometry's turn, unwrapped
+            c['cum'] += wrap(yaw - c['yaw_last'])        # the same, never reset: for the report
         c['yaw_last'] = yaw
+        if t_odo != c['odo_t']:
+            c['odo_t'] = t_odo
+            c['odo'].append((t_odo, c['cum']))
         if c['phase'] == 'settle':
             self.send(0.0, 0.0)
             if now - c['t'] < self.cal_settle:
@@ -817,6 +851,7 @@ class CarpetDriver(Node):
             if w > 0.0:
                 return
             c['done_dirs'] = c.get('done_dirs', 0) + 1
+            c['turned']['ccw' if c['dir'] > 0 else 'cw'] = c['acc']
             c['dir'] = -c['dir']
             c['phase'], c['t'] = 'settle', now
 
@@ -857,9 +892,8 @@ class CarpetDriver(Node):
             if len(G) < 20:
                 log.warn(f'calibrate spin: {name}: only {len(G)} tag fixes, no fit')
                 continue
-            ty = np.unwrap(G[:, 3])                      # the tags' yaw, unwrapped
-            oy = np.unwrap(G[:, 4])                      # odometry's yaw at the same stamps
-            d_tag, d_odo = float(ty[-1] - ty[0]), float(oy[-1] - oy[0])
+            O = np.array(c['odo'])
+            d_tag, d_odo, ty = spin_turned(G[:, 0], G[:, 3], O[:, 0], O[:, 1])
             if abs(d_tag) < 1.0:
                 log.warn(f'calibrate spin: {name}: the tags saw only {math.degrees(d_tag):.0f} deg')
                 continue
@@ -869,12 +903,15 @@ class CarpetDriver(Node):
                 'odom_over_tags': round(d_odo / d_tag, 4),
                 'base_width_effective_m': round(self.base_width * d_odo / d_tag, 5),
                 'largest_fix_gap_deg': round(math.degrees(float(np.abs(np.diff(ty)).max())), 1),
+                'turned_odom_all_deg': round(math.degrees(c['turned'].get(name, 0.0)), 1),
             }
         res.update(out_dirs)
         lines = [f'calibrate spin: {len(F)} fixes']
         for name, v in out_dirs.items():
             lines.append(f'  {name}: turned tags {v["turned_tags_deg"]:+.1f} deg, odometry '
-                         f'{v["turned_odom_deg"]:+.1f} deg -> base width {v["base_width_effective_m"]} m')
+                         f'{v["turned_odom_deg"]:+.1f} deg (of {v["turned_odom_all_deg"]:+.1f} in all), '
+                         f'largest gap between fixes {v["largest_fix_gap_deg"]} deg '
+                         f'-> base width {v["base_width_effective_m"]} m')
         if out_dirs:
             bw = [v['base_width_effective_m'] for v in out_dirs.values()]
             res['base_width_effective_m'] = round(float(np.mean(bw)), 5)
