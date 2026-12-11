@@ -14,7 +14,7 @@
 #    o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o
 #
 # The lane runs clockwise through the centres of the edge cells (y -0.125 and -0.625,
-# x 0.125 and 3.625), corners of radius 0.125. The dock (spot 1) is on the lane at its
+# x 0.125 and 3.625), corners of radius 0.125. The dock (spot 0, the DOCK 0 card) is on the lane at its
 # start, s 0, by the top-left corner, facing east (along the lane): start drives on from
 # it, dock drives round to it and stops there.
 carpet: {nx: 16, ny: 4, pitch: 0.25, tag_size: 0.12, id: j * nx + i, tag_centre: '[i * pitch, -j * pitch]',
@@ -34,4 +34,4 @@ lanes:
     - {type: arc, centre: [0.25, -0.25], radius: 0.125, start_deg: 180.0, sweep_deg: -90.0}
 lines: []
 parking_spots:
-- {n: 1, centre: [0.25, -0.125], yaw_deg: 0.0, lane: loop, s: 0.0}
+- {n: 0, centre: [0.25, -0.125], yaw_deg: 0.0, lane: loop, s: 0.0}

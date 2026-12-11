@@ -275,7 +275,7 @@ class CarpetDriver(Node):
         track_file = p('track_file', '')
         self.reverse_start = p('reverse', False)         # start counterclockwise (outer lane)
         # where the robot is parked at boot: used as its pose if 'start' comes before any
-        # tag fix (from a spot the camera sees no whole tag); 0 = always wait for a fix
+        # tag fix (from a spot the camera sees no whole tag); -1 = always wait for a fix
         self.start_spot = p('start_spot', 1)
         self.start_yaw = math.radians(p('start_yaw_deg', 90.0))    # parked nose north (spots without yaw_deg)
         self.spot_radius = p('spot_radius_m', 0.12)
@@ -297,6 +297,7 @@ class CarpetDriver(Node):
         self.pivot_tol = math.radians(p('pivot_tol_deg', 1.5))
         self.pivot_settle = p('pivot_settle_sec', 0.5)   # within pivot_tol, standing, this long
         self.pivot_lead = p('pivot_lead_sec', 0.3)       # the turn coasts on this long after w = 0
+        self.dock_next = None                            # dock on this spot once on the lane
         self.odom_v, self.odom_w = 0.0, 0.0              # the wheels' speed, turn rate (odometry)
         self.fix_alpha = p('fix_alpha', 0.5)             # how far each tag fix pulls the pose
         # ... and standing still (the wheels' odometry): the tags in view do not change, so
@@ -440,7 +441,7 @@ class CarpetDriver(Node):
         self.odom_v, self.odom_w = tw.linear.x, tw.angular.z
         still = abs(tw.linear.x) < 0.01 and abs(tw.angular.z) < 0.05
         self.fusion.alpha = self.fix_alpha_still if still else self.fix_alpha
-        if self.T_mo is None and self.start_spot:
+        if self.T_mo is None and self.start_spot >= 0:
             self.assume_parked()
 
     def spot_yaw(self, spot):
@@ -535,7 +536,7 @@ class CarpetDriver(Node):
 
     def start(self):
         pose = self.pose()
-        if pose is None and self.start_spot and self.odom_hist:
+        if pose is None and self.start_spot >= 0 and self.odom_hist:
             self.assume_parked()
             pose = self.pose()
         if pose is None:
@@ -1035,6 +1036,14 @@ class CarpetDriver(Node):
             return
         if self.state == 'IDLE':
             pose = self.pose()
+            if pose is not None and 'lane' in spot:      # on it already: no lap round to it
+                dx, dy, yaw = pose[0] - spot['centre'][0], pose[1] - spot['centre'][1], self.spot_yaw(spot)
+                if math.hypot(dx, dy) < self.spot_radius and dx * math.cos(yaw) + dy * math.sin(yaw) > -0.05:
+                    self.get_logger().info(f'dock: already on spot {n}')
+                    self.last_fix = self.now()
+                    self.legs = [Leg('pivot', f'parked on spot {n}: face as parked', yaw=yaw)]
+                    self.next_leg(pose)
+                    return
             legs = self.plan(pose) if pose is not None else []
             if not legs or legs[0].kind != 'lane':
                 self.get_logger().warn('dock: not on the loop (or not localized)')
@@ -1044,6 +1053,10 @@ class CarpetDriver(Node):
             self.state = 'DRIVE'
             self.next_leg(pose)
         lane_leg = self.leg if self.leg is not None and self.leg.kind == 'lane' else None
+        if self.state == 'PIVOT' and self.legs and self.legs[0].kind == 'lane':
+            self.dock_next = n                           # turning to the lane first: next_leg docks
+            self.get_logger().info(f'dock: spot {n}, once on the lane')
+            return
         if lane_leg is None or self.state == 'STOPPING':
             self.get_logger().warn('dock: only from the loop lanes')
             return
@@ -1172,6 +1185,9 @@ class CarpetDriver(Node):
         self.state = {'pivot': 'PIVOT', 'gate': 'GATE'}.get(leg.kind, 'DRIVE')
         self.get_logger().info(f'{self.state.lower()}: {leg.name}')
         self.publish_state()
+        if leg.kind == 'lane' and self.dock_next is not None:
+            n, self.dock_next = self.dock_next, None
+            self.dock(n)
 
     def tick(self):
         if self.pending_start and self.pose() is not None:
@@ -1372,7 +1388,7 @@ class CarpetDriver(Node):
             self.get_logger().info(f'IDLE: {why}')
         if why.startswith('no tag fix'):                 # lost: calibration off
             self.cal_pending, self.cal, self.cal_deferred = False, None, False
-        self.state, self.legs, self.leg = 'IDLE', [], None
+        self.state, self.legs, self.leg, self.dock_next = 'IDLE', [], None, None
         for lock in self.locks.values():
             if lock.state == 'wait':
                 lock.set('free')                         # not waiting any more (go: freed on leaving)

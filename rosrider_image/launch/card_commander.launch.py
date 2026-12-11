@@ -15,10 +15,14 @@ def generate_launch_description():
             # cards: same family as the floor, IDs outside the floor range 0..63
             'family': '36h11',
             # printed set: rosrider_image/cards/make_cards.py. All cards are 500+:
-            # 500-502 start/stop/estop, 510-512 speed, 520+ ADMIN, 550+ cube/follow (follow.launch.py)
-            'card_ids': [500, 501, 502, 510, 511, 512, 520, 521],
+            # 500-502 start/stop/estop, 510-512 speed, 520+ ADMIN, 530-538 dock_0 .. dock_8,
+            # 550+ follow (follow.launch.py), 585-586 nothing yet
+            'card_ids': [500, 501, 502, 510, 511, 512, 520, 521, 522, 523, 524,
+                         *range(530, 539)],
             'card_commands': ['start', 'stop', 'estop', 'speed_slow', 'speed_normal', 'speed_fast',
-                              'program_follow', 'program_loop'],
+                              'program_follow', 'program_loop',
+                              'calibrate_trim', 'calibrate_spin', 'calibrate_optical',
+                              *(f'dock_{n}' for n in range(9))],
             # filtering
             'min_margin': 50.0,
             'confirm_frames': 3,
