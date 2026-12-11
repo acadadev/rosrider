@@ -9,7 +9,8 @@ Card IDs are 500+ (tag36h11 has 0..586): 500-502 start/stop/estop, 510-512 speed
 520+ ADMIN, 530-538 dock_0 .. dock_8, 550+ follow cards (550 turns only, 551 comes to the card; 560-565 are the faces of
 the follow program's small cube, not printed here). Lower IDs are for the carpet and navigation.
 
-585-586 are the top of the family: WING ATTACK PLAN R and its code. Nothing listens to them yet.
+585-586 are the top of the family: WING ATTACK PLAN R (nothing listens to it yet) and its code,
+OPA111, which shuts the robot down (held up 1.5 s; card_commander.launch.py).
 
     python3 make_cards.py [size_mm]       black square 160 (default) or 120 mm;
                                           writes cards_16cm.pdf / cards_12cm.pdf next to this script
@@ -51,7 +52,6 @@ CARDS = [
     (521, 'PROGRAM LOOP',      'STOP FOLLOW, START LOOP',           'SWITCHES PROGRAM', True),
     (522, 'CALIBRATE TRIM',    'STRAIGHT RUNS FROM THE DOCK',       'LOOP PROGRAM',     True),
     (523, 'CALIBRATE SPIN',    'FULL TURNS AT THE DOCK',            'LOOP PROGRAM',     True),
-    (524, 'CALIBRATE OPTICAL', 'TURNS FROM STOP TO STOP AT THE DOCK', 'LOOP PROGRAM',   True),
     (585, 'WING ATTACK PLAN R', 'DISCRIMINATOR CODE REQUIRED',      'SPECIAL', True),
     (586, 'OPA111',            'DISCRIMINATOR CODE',                'SPECIAL', True),
 ]

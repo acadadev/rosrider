@@ -10,6 +10,10 @@ starts / stops the systemd services of that program:
     program_loop       stop follow_upstart -> start carpet_localization_upstart, wait until
                        it is active, then start carpet_driver_upstart (the mat's loop)
 
+    shutdown           (the OPA111 card) estop on the command topic, then power the robot
+                       off: sudo -n /usr/sbin/poweroff (rosrider_sysinit:
+                       duckiebot/etc/sudoers.d/can-power lets user can)
+
 Every other word (start, stop, speed_*) is for the running program and ignored here.
 A program that is already running is left alone. While a switch is in progress,
 further program cards are ignored. The current program is published (latched) on
@@ -54,6 +58,8 @@ class ProgramSwitcher(Node):
         self.active_pub = self.create_publisher(
             String, active_topic, QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(String, command_topic, self.on_command, 10)
+        self.cmd_pub = self.create_publisher(String, command_topic, 10)
+        self.poweroff_delay = self.declare_parameter('poweroff_delay_sec', 1.0).value
 
         now = self.current_program()
         self.publish_active(now or 'none')
@@ -89,6 +95,9 @@ class ProgramSwitcher(Node):
 
     def on_command(self, msg):
         word = msg.data.strip().lower()
+        if word == 'shutdown':
+            threading.Thread(target=self.shutdown, daemon=True).start()
+            return
         if not word.startswith(self.prefix):
             return
         name = word[len(self.prefix):]
@@ -126,6 +135,32 @@ class ProgramSwitcher(Node):
         except Exception as e:      # noqa: BLE001 - report any failure, keep listening
             self.get_logger().error(f'switch to {name} failed: {e}')
             self.publish_active(f'failed: {name}')
+        finally:
+            with self.lock:
+                self.busy = False
+
+
+    def shutdown(self):
+        '''The robot stops (estop to whichever program runs), then the system powers off.'''
+        with self.lock:
+            if self.busy:
+                self.get_logger().info('shutdown: a switch is in progress, shutting down anyway')
+            self.busy = True
+        self.get_logger().warn('shutdown card: estop, then power off')
+        self.cmd_pub.publish(String(data='estop'))
+        self.publish_active('shutting down')
+        time.sleep(self.poweroff_delay)                  # the program stops the wheels first
+        try:
+            if self.dry_run:
+                self.get_logger().info('dry run: sudo -n /usr/sbin/poweroff')
+            else:
+                r = subprocess.run(['sudo', '-n', '/usr/sbin/poweroff'], capture_output=True,
+                                   text=True, timeout=30)
+                if r.returncode != 0:
+                    raise RuntimeError((r.stderr or r.stdout).strip())
+        except Exception as e:      # noqa: BLE001 - report, keep listening
+            self.get_logger().error(f'shutdown failed: {e}')
+            self.publish_active('failed: shutdown')
         finally:
             with self.lock:
                 self.busy = False

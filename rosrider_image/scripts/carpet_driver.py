@@ -42,46 +42,46 @@ pull the pose in (fix_alpha_still), turning again if they pull it out.
 
 Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
     start / stop (brake, then IDLE) / estop (zero at once, then IDLE)
-    calibrate_trim        to dock spot calibrate_spot (5), facing as parked there (north
-                          on the carpet, east on the mat); then calibrate_runs open-loop
-                          straight runs that way (w = 0): up the spur to the top road on
-                          the carpet, along the top lane on the mat, each fitted (curvature, heading, odometry vs tags);
-                          back to the spot after each. Gives the trim change that
-                          would make it run straight, and odometry's distance scale.
+    calibrate_trim        to dock spot calibrate_spot, facing as parked there (north on
+                          the carpet, east on the mat); then calibrate_runs straight runs
+                          that way at calibrate_speed with w = 0 (open loop): up the spur
+                          to the top road on the carpet, along the top lane on the mat,
+                          each fitted (curvature, heading, odometry vs tags); back to the
+                          spot after each. Then it sets the trim on the board: rosrider_node's
+                          TRIM_CONSTANT += the runs' mean trim change (+ curves left, as
+                          the rosrider parameter docs have it), at most trim_max_step,
+                          read and set with the parameter service (trim_node; '' = report
+                          only). For this session only: rosrider_node starts from
+                          param/duckiebot.yaml again; the log says the value to put there.
+                          The motors' pull is not the same every run: run it again to see
+                          the curvature shrink (it grows if the sign were the other way).
     calibrate_spin        to the same spot, facing as parked; then turns on the spot,
-                          calibrate_spin_turns counterclockwise, then as many clockwise.
-                          Tag fixes against wheel odometry give the effective wheel
-                          separation (odometry's yaw / the tags' yaw x base_width). It
-                          takes the wheel size as right: odometry's distance off by a
-                          factor (calibrate_trim's odom_scale) puts its turns off by the
-                          same, so set WHEEL_DIA first.
-    calibrate_optical     to the same spot, facing as parked; then stands still at
-                          2 x calibrate_optical_stops headings round the circle (pivoting
-                          between them), each time taking the camera's own 6-DoF pose
-                          from the tags (carpet_localization's carpet_camera_pose: PnP,
-                          no mount assumed). Gives the camera mount as built: height,
-                          tilt (down angle) and roll from the poses, forward and left of
-                          the pivot from the circle the camera goes round; each against
-                          the urdf camera_joint (carpet_camera_mount). The mount's yaw
-                          does not show standing still: calibrate_trim's heading offset
-                          is where it shows. Height and tilt assume the lens (K) is right.
-                          The floor homography is this mount and K; this checks it on
-                          the carpet instead of a calibration pad.
-  All three only measure and report: nothing is set on the robot, the urdf or any
-  parameter. Each result goes to the log, to carpet/calibration (latched), and is appended
-  to its routine's history file, calibrate_history with {kind} = trim, spin or optical:
-  on the robot (user can) /home/can/.ros/calibrate_trim.yaml, calibrate_spin.yaml and
-  calibrate_optical.yaml. Then the robot is on calibrate_spot again, facing as parked, idle.
-  Where a result would go, by hand, once runs agree with each other:
-    trim     trim_change: add it to TRIM_CONSTANT (rosrider_node; + curves left). Takes
-             effect at once with ros2 param set; to keep it, also param/duckiebot.yaml.
-             odom_scale: WHEEL_DIA x odom_scale (duckiebot.yaml; read at start: restart
-             rosrider). Check it with a tape measure first.
-    spin     base_width_effective_m: BASE_WIDTH (duckiebot.yaml, restart rosrider) and
-             carpet_driver's base_width (carpet_driver.launch.py). After WHEEL_DIA.
-    optical  measured_minus_urdf: how far the urdf's camera_joint (rosrider_description
-             urdf/duckiebot.urdf) is from the camera as built. It does not change the urdf;
-             correcting the urdf by it moves the floor homography, so every carpet pose.
+                          calibrate_spin_turns counterclockwise, then as many clockwise, at
+                          calibrate_spin_w. Odometry's turn against the tags' over the same
+                          stretch gives the effective wheel separation:
+                              base_width_effective_m = base_width x odometry's turn / tags'
+                          the BASE_WIDTH that makes odometry's turns right. It is not the
+                          tape measure's: it takes in the wheel size's error (odometry's
+                          distance off by a factor, calibrate_trim's odom_scale, puts its
+                          turns off by the same) and the wheels scrubbing as they turn on
+                          the spot. On the duckiebot (2026-12-12): 0.115-0.118 against
+                          ~0.104 measured, the wheels wobbling on their axles.
+                          Odometry's turn is its own continuous count, the tags' unwrapped
+                          against it, so stretches with no tag in view lose nothing; each
+                          direction reports the largest such gap. The two directions should
+                          agree within a few mm.
+                          Not set by itself: the operator sets BASE_WIDTH in rosrider_node's
+                          param/duckiebot.yaml (read at start: restart rosrider) and
+                          base_width in carpet_driver.launch.py to the same value, together:
+                          the report divides by base_width, so with only one changed the
+                          next run is off. A run after the change should report about the
+                          new value.
+  Results: each goes to the log, to carpet/calibration (latched), and is appended to its
+  routine's history file, calibrate_history with {kind} = trim or spin: on the robot (user
+  can) /home/can/.ros/calibrate_trim.yaml and calibrate_spin.yaml; the trim set on the board
+  is appended to the trim file too. Then the robot is on calibrate_spot again, facing as
+  parked, idle. Nothing else is changed: WHEEL_DIA stays (the driver's speeds and the
+  carpet's distances go by it), the urdf is not touched.
     reverse               switch lanes and so direction: brake, turn to face the other
                           lane, across, turn to its direction, go on round (two lanes only)
     dock / dock_N         park on spot N (default start_spot). Carpet: leave the loop at
@@ -125,27 +125,14 @@ from nav_msgs.msg import Path as PathMsg
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.parameter import Parameter
+from rclpy.parameter_client import AsyncParameterClient
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
 from std_msgs.msg import String
 from tf2_ros import TransformBroadcaster
 
 from carpet_fusion import Fusion, map_odom_tf, wrap, yaw_of   # same dir
-
-
-def quat_R(q):
-    x, y, z, w = q.x, q.y, q.z, q.w
-    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-
-
-def cam_angles(Rm):
-    '''Optical frame (z along the axis, x right, y down) in a level frame -> tilt (down
-    from horizontal), roll (about the axis) and heading (of the axis), radians.'''
-    ax = Rm[:, 2]
-    return (math.asin(max(-1.0, min(1.0, -ax[2]))), math.atan2(-Rm[2, 0], -Rm[2, 1]),
-            math.atan2(ax[1], ax[0]))
 
 
 def spin_turned(fix_t, fix_yaw, odo_t, odo_cum):
@@ -348,15 +335,15 @@ class CarpetDriver(Node):
         self.cal_fit_skip = p('calibrate_fit_skip_m', 0.15)  # start-up kick, not fitted
         self.base_width = p('base_width', 0.1)
         self.cal_history = p('calibrate_history', '~/.ros/calibrate_{kind}.yaml')   # one per routine
+        # calibrate_trim sets the trim on the board (rosrider_node's TRIM_CONSTANT) for this
+        # session: the runs' mean change, at most trim_max_step at a time; '' = report only
+        self.trim_node = p('trim_node', 'rosrider_node')
+        self.trim_max_step = p('trim_max_step', 0.01)
+        self.trim_client = AsyncParameterClient(self, self.trim_node) if self.trim_node else None
         self.spin_turns = p('calibrate_spin_turns', 3)       # each way
         self.spin_w = p('calibrate_spin_w', 0.5)              # rad/s
         self.spin_alpha = p('calibrate_spin_accel', 1.0)      # rad/s^2
-        self.opt_stops = p('calibrate_optical_stops', 8)      # headings each way
-        self.opt_settle = p('calibrate_optical_settle_sec', 1.0)
-        self.opt_sample = p('calibrate_optical_sample_sec', 2.0)
-        self.opt_w = p('calibrate_optical_w', 0.8)           # rad/s, pivots between stops
         self.cal_kind = 'trim'
-        self.cam_mount = None                                # urdf camera_joint, from carpet_localization
         self.cal_pending, self.cal, self.cal_deferred = False, None, False
         cmd_topic = p('cmd_topic', 'cmd_vel_stack')
         start_enabled = p('start_enabled', False)
@@ -402,10 +389,6 @@ class CarpetDriver(Node):
         self.create_subscription(PoseWithCovarianceStamped, p('pose_topic', 'carpet_pose'),
                                  self.on_fix, 20)
         self.create_subscription(String, p('command_topic', 'card/command'), self.on_command, 10)
-        self.create_subscription(PoseStamped, p('camera_pose_topic', 'carpet_camera_pose'),
-                                 self.on_camera, 20)
-        self.create_subscription(PoseStamped, p('camera_mount_topic', 'carpet_camera_mount'),
-                                 self.on_mount, latched)
         # junction rule: one robot in the junction box at a time, between the robots in peers
         self.peers = [n.strip() for n in p('peers', '').split(',') if n.strip()]
         self.j_margin = p('junction_margin_m', 0.05)      # a robot this near the box is in it
@@ -506,21 +489,6 @@ class CarpetDriver(Node):
             self.cal['last_fix'] = self.now()
         self.last_fix = self.now()
 
-    def on_camera(self, msg):
-        c = self.cal
-        if c is None or c['kind'] != 'optical' or c['phase'] != 'sample':
-            return
-        t = Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
-        if t < c['t']:                                   # an image from before we stopped
-            return
-        q = msg.pose
-        c['samples'].append((q.position.x, q.position.y, q.position.z) +
-                            cam_angles(quat_R(q.orientation)))
-
-    def on_mount(self, msg):
-        q = msg.pose
-        self.cam_mount = ((q.position.x, q.position.y, q.position.z), quat_R(q.orientation))
-
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
 
@@ -551,7 +519,7 @@ class CarpetDriver(Node):
             self.go_idle('command estop')
         if word in ('stop', 'estop'):
             self.cal_pending, self.cal, self.cal_deferred = False, None, False
-        elif word in ('calibrate_trim', 'calibrate_spin', 'calibrate_optical'):
+        elif word in ('calibrate_trim', 'calibrate_spin'):
             self.calibrate(word[len('calibrate_'):])
         elif word == 'reverse':
             self.reverse()
@@ -607,8 +575,8 @@ class CarpetDriver(Node):
     def calibrate(self, kind='trim'):
         '''Go to spot calibrate_spot, facing as parked there (closed loop, so any trim will
         do), then trim: calibrate_runs open-loop straight runs that way, each fitted and reported,
-        back to the spot after each; spin: turns on the spot, both ways; optical: stands
-        at headings round the circle. Output only: nothing is set on the robot.'''
+        back to the spot after each; spin: turns on the spot, both ways. Output only:
+        nothing is set on the robot.'''
         if self.cal is not None or self.cal_pending or self.state == 'CALIBRATE':
             self.get_logger().warn('calibrate: already calibrating')
             return
@@ -637,8 +605,7 @@ class CarpetDriver(Node):
             self.legs, self.leg, self.state = legs, None, 'DRIVE'
             self.get_logger().info(f'calibrate {kind}: to spot {spot["n"]}, ' + {
                 'trim': f'{self.cal_runs} runs',
-                'spin': f'{self.spin_turns} turns each way',
-                'optical': f'{2 * self.opt_stops} headings'}[kind])
+                'spin': f'{self.spin_turns} turns each way'}[kind])
             self.next_leg(pose)
             return
         self.cal_pending = True
@@ -669,18 +636,6 @@ class CarpetDriver(Node):
             self.get_logger().info(f'calibrate spin: settling {self.cal_settle} s')
             self.publish_state()
             return
-        if self.cal_kind == 'optical':
-            # every heading once, evenly: k * step counterclockwise, then (k + 1/2) * step back
-            step = 2 * math.pi / self.opt_stops
-            y0 = self.pose()[2]
-            targets = [y0 + k * step for k in range(self.opt_stops)] + \
-                [y0 + (k + 0.5) * step for k in reversed(range(self.opt_stops))]
-            self.cal = {'kind': 'optical', 'phase': 'settle', 't': self.now(), 'targets': targets,
-                        'samples': [], 'stops': [], 'ok': 0}
-            self.get_logger().info(f'calibrate optical: {len(targets)} headings, '
-                                   f'{self.opt_sample} s standing at each')
-            self.publish_state()
-            return
         od = self.odom_hist[-1][1] if self.odom_hist else (0.0, 0.0, 0.0)
         self.cal = {'kind': 'trim', 'phase': 'settle', 't': self.now(), 'start': self.pose(), 'odom0': od,
                     'fixes': [], 'last_fix': None, 'run': self.cal_runs - self.cal_left + 1}
@@ -695,9 +650,6 @@ class CarpetDriver(Node):
             return
         if c['kind'] == 'spin':
             self.spin_tick(pose, c, now, dt)
-            return
-        if c['kind'] == 'optical':
-            self.optical_tick(pose, c, now)
             return
         if c['phase'] == 'settle':
             self.send(0.0, 0.0)
@@ -811,6 +763,51 @@ class CarpetDriver(Node):
                 f'+- {out["curvature_std"]:.4f} 1/m, trim change {out["trim_change_mean"]:+.5f} '
                 f'(history in {self.history("trim")})')
         self.cal_pub.publish(String(data=yaml.safe_dump(out, sort_keys=False)))
+        if ks:
+            self.set_trim(out['trim_change_mean'])
+
+    def set_trim(self, change):
+        '''TRIM_CONSTANT on the board += change (at most trim_max_step): read it, then set it.
+        For this session only: rosrider_node starts from param/duckiebot.yaml again.'''
+        log = self.get_logger()
+        if self.trim_client is None:
+            return
+        if not self.trim_client.services_are_ready():
+            log.warn(f'calibrate trim: no {self.trim_node} parameter service: trim not set')
+            return
+        step = max(min(change, self.trim_max_step), -self.trim_max_step)
+
+        def got(fut):
+            try:
+                old = fut.result().values[0].double_value
+            except Exception as ex:                      # noqa: BLE001 - report, never stop
+                log.warn(f'calibrate trim: TRIM_CONSTANT not read: {ex}')
+                return
+            new = round(old + step, 5)
+
+            def done(fut2):
+                try:
+                    ok = fut2.result().results[0]
+                except Exception as ex:                  # noqa: BLE001
+                    log.warn(f'calibrate trim: TRIM_CONSTANT not set: {ex}')
+                    return
+                if not ok.successful:
+                    log.warn(f'calibrate trim: TRIM_CONSTANT not set: {ok.reason}')
+                    return
+                log.info(f'calibrate trim: TRIM_CONSTANT {old:+.5f} -> {new:+.5f} on the board, '
+                         f'for this session (to keep it: TRIM_CONSTANT: {new} in param/duckiebot.yaml)')
+                self.cal_append({'kind': 'trim', 'time': datetime.datetime.now().isoformat(timespec='seconds'),
+                                 'trim_constant_before': old, 'trim_constant_set': new,
+                                 'change_wanted': change, 'max_step': self.trim_max_step})
+            self.trim_client.set_parameters([Parameter('TRIM_CONSTANT', Parameter.Type.DOUBLE, new)],
+                                            callback=done)
+        fut = self.trim_client.get_parameters(['TRIM_CONSTANT'], callback=got)
+
+        def no_answer():
+            timer.cancel()
+            if not fut.done():
+                log.warn(f'calibrate trim: {self.trim_node} did not answer: trim not set')
+        timer = self.create_timer(5.0, no_answer)
 
     def spin_tick(self, pose, c, now, dt):
         '''settle -> spin counterclockwise spin_turns -> brake -> settle -> the same
@@ -917,114 +914,6 @@ class CarpetDriver(Node):
             res['base_width_effective_m'] = round(float(np.mean(bw)), 5)
             lines.append(f'  effective wheel separation {res["base_width_effective_m"]:.5f} m '
                          f'(assumed {self.base_width}; history in {self.history("spin")})')
-        log.info('\n'.join(lines))
-        self.cal_write(res)
-
-    def optical_tick(self, pose, c, now):
-        '''settle -> sample (standing) -> pivot to the next heading -> settle ... -> report.'''
-        if c['phase'] == 'pivot':
-            e, ep = self.pivot_error(c['targets'][0], pose)
-            if abs(ep) < self.pivot_tol:
-                self.send(0.0, 0.0)
-                c['ok'] = c['ok'] + 1 if abs(e) < self.pivot_tol else 0
-                if c['ok'] >= 3:
-                    c['phase'], c['t'] = 'settle', now
-                return
-            c['ok'] = 0
-            w = max(min(self.pivot_kp * ep, self.opt_w), -self.opt_w)
-            self.send(0.0, self.pivot_floor(w, ep))
-            return
-        self.send(0.0, 0.0)
-        if c['phase'] == 'settle':
-            if now - c['t'] >= self.opt_settle:
-                c['phase'], c['t'], c['samples'] = 'sample', now, []
-            return
-        if now - c['t'] < self.opt_sample:               # sample: on_camera collects
-            return
-        S = np.array(c['samples']) if c['samples'] else np.zeros((0, 6))
-        target = c['targets'].pop(0)
-        if len(S) >= 3:
-            hd = math.atan2(np.sin(S[:, 5]).mean(), np.cos(S[:, 5]).mean())
-            c['stops'].append(list(S[:, :5].mean(axis=0)) + [hd, float(S[:, 2].std()), len(S)])
-        self.get_logger().info(
-            f'calibrate optical: heading {math.degrees(wrap(target)):+.0f} deg: {len(S)} camera poses'
-            + (f', height {S[:, 2].mean() * 1000:.1f} mm, tilt {math.degrees(S[:, 3].mean()):.2f} deg'
-               if len(S) else ' (too few tags seen here)'))
-        if c['targets']:
-            c['phase'], c['ok'] = 'pivot', 0
-            return
-        self.optical_report()
-        self.cal_done(pose, now)
-
-    def optical_report(self):
-        c, log = self.cal, self.get_logger()
-        P = np.array(c['stops']) if c['stops'] else np.zeros((0, 8))
-        res = {'kind': 'optical', 'time': datetime.datetime.now().isoformat(timespec='seconds'),
-               'headings_tried': 2 * self.opt_stops, 'headings_used': int(len(P))}
-        if len(P) < 4:
-            log.warn(f'calibrate optical: camera poses at only {len(P)} headings, no result')
-            self.cal_write(res)
-            return
-        # the camera goes round the pivot: p_i = c + R(heading_i) d, least squares in (cx, cy, dx, dy)
-        cs, sn = np.cos(P[:, 5]), np.sin(P[:, 5])
-        A = np.zeros((2 * len(P), 4))
-        A[0::2, 0], A[1::2, 1] = 1.0, 1.0
-        A[0::2, 2], A[0::2, 3] = cs, -sn
-        A[1::2, 2], A[1::2, 3] = sn, cs
-        b = np.empty(2 * len(P))
-        b[0::2], b[1::2] = P[:, 0], P[:, 1]
-        sol, *_ = np.linalg.lstsq(A, b, rcond=None)
-        circle_rms = float(np.sqrt(np.mean((A @ sol - b) ** 2)))
-        gaps = np.diff(np.sort(P[:, 5] % (2 * np.pi)))
-        largest_gap = max(float(gaps.max()) if len(gaps) else 0.0,
-                          float(2 * np.pi - (P[:, 5].max() - P[:, 5].min())))
-        z, tilt, roll = P[:, 2], P[:, 3], P[:, 4]
-        meas = {
-            'height_mm': round(float(z.mean()) * 1000, 1),
-            'height_spread_mm': round(float(z.std()) * 1000, 2),
-            'tilt_deg': round(math.degrees(float(tilt.mean())), 2),
-            'tilt_spread_deg': round(math.degrees(float(tilt.std())), 3),
-            'roll_deg': round(math.degrees(float(roll.mean())), 2),
-            'roll_spread_deg': round(math.degrees(float(roll.std())), 3),
-            'pivot_to_camera_mm': round(float(np.hypot(sol[2], sol[3])) * 1000, 1),
-            'circle_rms_mm': round(circle_rms * 1000, 2),
-            'pivot_x_m': round(float(sol[0]), 4), 'pivot_y_m': round(float(sol[1]), 4),
-            'largest_heading_gap_deg': round(math.degrees(largest_gap), 1),
-            'standing_noise_height_mm': round(float(P[:, 6].mean()) * 1000, 2),
-        }
-        lines = [f'calibrate optical: {len(P)}/{2 * self.opt_stops} headings, '
-                 f'{int(P[:, 7].sum())} camera poses']
-        if self.cam_mount is not None:
-            (tx, ty, tz), Rm = self.cam_mount
-            u_tilt, u_roll, u_head = cam_angles(Rm)
-            # the circle is in the camera's heading; turn it to base_footprint with the urdf's yaw
-            fw = float(math.cos(u_head) * sol[2] - math.sin(u_head) * sol[3])
-            lf = float(math.sin(u_head) * sol[2] + math.cos(u_head) * sol[3])
-            meas.update({'forward_mm': round(fw * 1000, 1), 'left_mm': round(lf * 1000, 1)})
-            urdf = {'forward_mm': round(tx * 1000, 1), 'left_mm': round(ty * 1000, 1),
-                    'height_mm': round(tz * 1000, 1), 'tilt_deg': round(math.degrees(u_tilt), 2),
-                    'roll_deg': round(math.degrees(u_roll), 2), 'yaw_deg': round(math.degrees(u_head), 2)}
-            diff = {k: round(float(meas[k] - urdf[k]), 2) for k in
-                    ('forward_mm', 'left_mm', 'height_mm', 'tilt_deg', 'roll_deg')}
-            res.update({'measured': meas, 'urdf': urdf, 'measured_minus_urdf': diff})
-            lines += [
-                '  camera mount       measured   urdf    measured - urdf',
-                f'  forward  (mm)    {meas["forward_mm"]:8.1f} {urdf["forward_mm"]:8.1f} {diff["forward_mm"]:+8.1f}',
-                f'  left     (mm)    {meas["left_mm"]:8.1f} {urdf["left_mm"]:8.1f} {diff["left_mm"]:+8.1f}',
-                f'  height   (mm)    {meas["height_mm"]:8.1f} {urdf["height_mm"]:8.1f} {diff["height_mm"]:+8.1f}',
-                f'  tilt down (deg)  {meas["tilt_deg"]:8.2f} {urdf["tilt_deg"]:8.2f} {diff["tilt_deg"]:+8.2f}',
-                f'  roll     (deg)   {meas["roll_deg"]:8.2f} {urdf["roll_deg"]:8.2f} {diff["roll_deg"]:+8.2f}',
-            ]
-        else:
-            res['measured'] = meas
-            lines.append('  no carpet_camera_mount (urdf) heard: measured only, '
-                         f'height {meas["height_mm"]} mm, tilt {meas["tilt_deg"]} deg, '
-                         f'roll {meas["roll_deg"]} deg, pivot to camera {meas["pivot_to_camera_mm"]} mm')
-        lines.append(
-            f'  spread over the headings: height {meas["height_spread_mm"]} mm, tilt '
-            f'{meas["tilt_spread_deg"]} deg, roll {meas["roll_spread_deg"]} deg; circle rms '
-            f'{meas["circle_rms_mm"]} mm, largest heading gap {meas["largest_heading_gap_deg"]} deg '
-            f'(history in {self.history("optical")})')
         log.info('\n'.join(lines))
         self.cal_write(res)
 

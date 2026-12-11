@@ -8,8 +8,8 @@ carpet_driver fuses /carpet_pose (carpet_localization.launch.py) with the odomet
 (odom_topic: the wheels' /odom) -> /carpet/fused_pose and map -> odom, and drives the
 mat's loop (rosrider_image/floor/mat_16x4_track.yaml: one clockwise lane round the edge
 cells, the dock on it by the top-left corner, facing east) on /card/command: start,
-stop, estop, dock, speed_slow / speed_normal / speed_fast, calibrate_trim / _spin /
-_optical. Idle it only localizes. It drives /cmd_vel_stack; twist_mux forwards it to
+stop, estop, dock_N, speed_slow / speed_normal / speed_fast, calibrate_trim /
+calibrate_spin. Idle it only localizes. It drives /cmd_vel_stack; twist_mux forwards it to
 /cmd_vel, the joystick on /cmd_vel_joy taking priority. On the robot odom ->
 base_footprint is rosrider_node's (BROADCAST_TF2 in param/duckiebot.yaml).
 

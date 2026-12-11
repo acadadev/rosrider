@@ -16,13 +16,15 @@ def generate_launch_description():
             'family': '36h11',
             # printed set: rosrider_image/cards/make_cards.py. All cards are 500+:
             # 500-502 start/stop/estop, 510-512 speed, 520+ ADMIN, 530-538 dock_0 .. dock_8,
-            # 550+ follow (follow.launch.py), 585-586 nothing yet
-            'card_ids': [500, 501, 502, 510, 511, 512, 520, 521, 522, 523, 524,
-                         *range(530, 539)],
+            # 550+ follow (follow.launch.py), 586 shutdown (OPA111, program_switcher powers off)
+            'card_ids': [500, 501, 502, 510, 511, 512, 520, 521, 522, 523,
+                         *range(530, 539), 586],
             'card_commands': ['start', 'stop', 'estop', 'speed_slow', 'speed_normal', 'speed_fast',
                               'program_follow', 'program_loop',
-                              'calibrate_trim', 'calibrate_spin', 'calibrate_optical',
-                              *(f'dock_{n}' for n in range(9))],
+                              'calibrate_trim', 'calibrate_spin',
+                              *(f'dock_{n}' for n in range(9)), 'shutdown'],
+            'hold_words': ['shutdown'],         # OPA111: held up hold_sec before it powers off
+            'hold_sec': 1.5,
             # filtering
             'min_margin': 50.0,
             'confirm_frames': 3,
@@ -36,7 +38,8 @@ def generate_launch_description():
         emulate_tty=True,
     )
 
-    # program_follow / program_loop cards: stop one program's services, start the other's
+    # program_follow / program_loop cards: stop one program's services, start the other's;
+    # shutdown (OPA111): estop, then power off
     program_switcher = Node(
         package='rosrider_image',
         executable='program_switcher.py',

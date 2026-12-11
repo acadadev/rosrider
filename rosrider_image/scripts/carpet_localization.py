@@ -25,21 +25,14 @@ the corners alone, not the image; that does nothing where d is all zero.
 
 Publishes geometry_msgs/PoseWithCovarianceStamped on `pose_topic`, in `frame_id`,
 stamped with the image's time; the covariance comes from the fit.
-
-For calibrate_optical (carpet_driver.py), also the camera's own full 6-DoF pose (its
-optical frame, in `frame_id`) on `camera_pose_topic`, from the tag corners alone (PnP, no
-mount assumed; one tag is enough), and, latched, the
-mount it uses from TF (the urdf camera_joint, base_frame <- optical frame) on
-`camera_mount_topic`, to compare with. Nothing here uses the camera pose.
 '''
 
 import cv2
 import numpy as np
 import rclpy
 from apriltag_msgs.msg import AprilTagDetectionArray
-from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from geometry_msgs.msg import PoseWithCovarianceStamped
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation as R
@@ -76,7 +69,6 @@ class CarpetLocalization(Node):
         self.px_sigma = p('pixel_sigma', 1.0).value      # floor on the corner noise
         self.reuse_sec = p('reuse_sec', 0.5).value       # start from the last pose if newer
         pose_topic = p('pose_topic', 'carpet_pose').value
-        self.cam_min_tags = p('camera_pose_min_tags', 1).value
         self.undistort_on = p('undistort_corners', False).value
 
         self.K, self.undistort = None, None
@@ -89,11 +81,6 @@ class CarpetLocalization(Node):
         # depth 1: always the newest frame; a backlog would make every pose late
         self.create_subscription(AprilTagDetectionArray, 'detections', self.detections_cb, 1)
         self.pub = self.create_publisher(PoseWithCovarianceStamped, pose_topic, 10)
-        self.cam_pub = self.create_publisher(
-            PoseStamped, p('camera_pose_topic', 'carpet_camera_pose').value, 10)
-        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.mount_pub = self.create_publisher(
-            PoseStamped, p('camera_mount_topic', 'carpet_camera_mount').value, latched)
         self.get_logger().info(
             f'carpet {self.nx} x {self.ny}, pitch {self.pitch} m, tag {self.tag} m, '
             f'{self.base_frame} in {self.frame_id} -> {pose_topic}')
@@ -134,12 +121,6 @@ class CarpetLocalization(Node):
             T[:3, :3] = R.from_quat([q.x, q.y, q.z, q.w]).as_matrix()
             T[:3, 3] = [v.x, v.y, v.z]
             self.T_base_cam[frame] = T
-            m = PoseStamped()
-            m.header.frame_id = self.base_frame
-            m.header.stamp = t.header.stamp
-            m.pose.position.x, m.pose.position.y, m.pose.position.z = v.x, v.y, v.z
-            m.pose.orientation = q
-            self.mount_pub.publish(m)
         return self.T_base_cam[frame]
 
     def tag_corners(self, tag_id):
@@ -198,8 +179,6 @@ class CarpetLocalization(Node):
         stamp = Time.from_msg(msg.header.stamp)
 
         pnp = cv2.solvePnPGeneric(W, U, self.K, None, flags=cv2.SOLVEPNP_IPPE)
-        if len(ids) >= self.cam_min_tags:
-            self.publish_camera_pose(msg.header.stamp, pnp, W, U)
 
         # From the last pose, if it is fresh: a few steps away from the answer, where pnp's
         # two solutions (the lens not modelled) are far and cost ~20 x the work. Only when
@@ -250,27 +229,6 @@ class CarpetLocalization(Node):
         self.pub.publish(out)
         self.get_logger().debug(f'x {x:.3f} y {y:.3f} yaw {np.degrees(yaw):.1f} '
                                 f'rms {rms:.2f} px, {len(ids)} tags')
-
-    def publish_camera_pose(self, stamp, pnp, W, U):
-        '''The camera's 6-DoF pose from the corners alone: the better IPPE solution,
-        refined (Levenberg-Marquardt) on all corners.'''
-        ok, rvecs, tvecs, errs = pnp
-        if not ok or not len(rvecs):
-            return
-        k = int(np.argmin(np.ravel(errs))) if errs is not None and len(errs) else 0
-        rv, tv = cv2.solvePnPRefineLM(W, U, self.K, None, rvecs[k].copy(), tvecs[k].copy())
-        R_cw = cv2.Rodrigues(rv)[0]
-        uv, _ = cv2.projectPoints(W, rv, tv, self.K, None)
-        if float(np.sqrt(np.mean((uv.reshape(-1, 2) - U) ** 2))) > self.max_rms:
-            return
-        pos = -R_cw.T @ tv.ravel()                       # camera in the carpet frame
-        out = PoseStamped()
-        out.header.stamp = stamp
-        out.header.frame_id = self.frame_id
-        out.pose.position.x, out.pose.position.y, out.pose.position.z = (float(v) for v in pos)
-        o = out.pose.orientation
-        o.x, o.y, o.z, o.w = (float(v) for v in R.from_matrix(R_cw.T).as_quat())
-        self.cam_pub.publish(out)
 
 
 def main(args=None):
