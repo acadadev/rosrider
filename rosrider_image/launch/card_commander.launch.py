@@ -24,9 +24,6 @@ def generate_launch_description():
                               'program_follow', 'program_loop',
                               'calibrate_trim', 'calibrate_spin', 'reboot',
                               *(f'dock_{n}' for n in range(9)), 'radio_off', 'radio_on'],
-            # must be held up hold_sec: a glimpse does not reboot the robot (radio_off is at once)
-            'hold_words': ['reboot', 'poweroff'],
-            'hold_sec': 1.5,
             # filtering
             'min_margin': 50.0,
             'confirm_frames': 3,

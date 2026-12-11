@@ -11,7 +11,6 @@ Rules:
   - only exact codes (hamming == 0) with decision_margin >= min_margin count
   - a card must be seen confirm_frames times in a row (gap < max_gap_sec)
     'stop' / 'estop' need only stop_confirm_frames (a false stop is harmless)
-    hold_words (default 'reboot', 'poweroff') must also be held in view hold_sec
   - one command per showing: the card must leave the view for rearm_sec
     before it can fire again (holding it up does not repeat)
   - min_interval_sec between any two commands (stop/estop ignore this)
@@ -37,7 +36,6 @@ class CardState:
 
     def __init__(self):
         self.count = 0          # consecutive sightings
-        self.first_seen = -1e9  # monotonic time of the first of them
         self.last_seen = -1e9   # monotonic time of last sighting
         self.armed = True       # may fire on this showing
 
@@ -61,8 +59,6 @@ class CardCommander(Node):
         self.max_gap = float(p('max_gap_sec', 0.6))
         self.rearm_sec = float(p('rearm_sec', 1.0))
         self.min_interval = float(p('min_interval_sec', 2.0))
-        self.hold_words = [str(w).strip().lower() for w in p('hold_words', ['reboot', 'poweroff'])]
-        self.hold_sec = float(p('hold_sec', 1.5))
         self.floor_tags = floor_tags = int(p('floor_tag_count', 64))   # 16 rows x 4 cols
 
         if len(card_ids) != len(card_commands):
@@ -97,8 +93,7 @@ class CardCommander(Node):
             f'  family={self.family or "any"} cards: {cards}\n'
             f'  min_margin={self.min_margin} confirm_frames={self.confirm_frames} '
             f'(stop {self.stop_confirm_frames}) max_gap={self.max_gap}s '
-            f'rearm={self.rearm_sec}s min_interval={self.min_interval}s, '
-            f'{" ".join(self.hold_words)} held {self.hold_sec}s')
+            f'rearm={self.rearm_sec}s min_interval={self.min_interval}s')
 
     # ------------------------------------------------------------------ input
 
@@ -123,14 +118,10 @@ class CardCommander(Node):
             st = self.state[cid]
             if now - st.last_seen > self.max_gap:
                 st.count = 0
-            if st.count == 0:
-                st.first_seen = now
             st.count += 1
             st.last_seen = now
             word = self.table[cid]
             need = self.stop_confirm_frames if word in STOP_WORDS else self.confirm_frames
-            if word in self.hold_words and now - st.first_seen < self.hold_sec:
-                continue                         # held up long enough? not yet
             if st.armed and st.count >= need:
                 ready.append(cid)
 
