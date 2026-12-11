@@ -10,9 +10,16 @@ starts / stops the systemd services of that program:
     program_loop       stop follow_upstart -> start carpet_localization_upstart, wait until
                        it is active, then start carpet_driver_upstart (the mat's loop)
 
-    shutdown           (the OPA111 card) estop on the command topic, then power the robot
-                       off: sudo -n /usr/sbin/poweroff (rosrider_sysinit:
-                       duckiebot/etc/sudoers.d/can-power lets user can)
+System words, each run as user can through sudo -n (rosrider_sysinit:
+duckiebot/etc/sudoers.d/can-power allows exactly these commands):
+
+    reboot             estop on the command topic, then sudo reboot
+    poweroff           estop on the command topic, then sudo poweroff
+    radio_off          radio silence: rosrider-radio off (rosrider_sysinit:
+                       duckiebot/usr/local/sbin). Nothing in or out over Wi-Fi, the
+                       link stays up; the running program goes on, the robot's nodes
+                       still talk to each other. ssh, echo and the joystick are cut.
+    radio_on           rosrider-radio on: back to normal. A reboot also ends it.
 
 Every other word (start, stop, speed_*) is for the running program and ignored here.
 A program that is already running is left alone. While a switch is in progress,
@@ -33,6 +40,15 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import String
+
+# system word -> (command run with sudo -n, estop first: the robot stops before it goes)
+RADIO = '/usr/local/sbin/rosrider-radio'
+SYSTEM = {
+    'reboot': (['/usr/sbin/reboot'], True),
+    'poweroff': (['/usr/sbin/poweroff'], True),
+    'radio_off': ([RADIO, 'off'], False),
+    'radio_on': ([RADIO, 'on'], False),
+}
 
 # program -> (units to stop, units to start in this order)
 PROGRAMS = {
@@ -59,12 +75,14 @@ class ProgramSwitcher(Node):
             String, active_topic, QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(String, command_topic, self.on_command, 10)
         self.cmd_pub = self.create_publisher(String, command_topic, 10)
-        self.poweroff_delay = self.declare_parameter('poweroff_delay_sec', 1.0).value
+        self.estop_delay = self.declare_parameter('estop_delay_sec', 1.0).value
+        self.sys_lock = threading.Lock()
 
         now = self.current_program()
         self.publish_active(now or 'none')
         self.get_logger().info(
-            f'program_switcher: {command_topic} words {", ".join(self.prefix + p for p in PROGRAMS)}'
+            f'program_switcher: {command_topic} words {", ".join(self.prefix + p for p in PROGRAMS)}, '
+            f'{", ".join(SYSTEM)}'
             f' | running now: {now or "none"}{" | DRY RUN" if self.dry_run else ""}')
 
     # ------------------------------------------------------------------ helpers
@@ -95,8 +113,8 @@ class ProgramSwitcher(Node):
 
     def on_command(self, msg):
         word = msg.data.strip().lower()
-        if word == 'shutdown':
-            threading.Thread(target=self.shutdown, daemon=True).start()
+        if word in SYSTEM:
+            threading.Thread(target=self.system, args=(word,), daemon=True).start()
             return
         if not word.startswith(self.prefix):
             return
@@ -139,31 +157,30 @@ class ProgramSwitcher(Node):
             with self.lock:
                 self.busy = False
 
-
-    def shutdown(self):
-        '''The robot stops (estop to whichever program runs), then the system powers off.'''
-        with self.lock:
-            if self.busy:
-                self.get_logger().info('shutdown: a switch is in progress, shutting down anyway')
-            self.busy = True
-        self.get_logger().warn('shutdown card: estop, then power off')
-        self.cmd_pub.publish(String(data='estop'))
-        self.publish_active('shutting down')
-        time.sleep(self.poweroff_delay)                  # the program stops the wheels first
+    def system(self, word):
+        '''One system word at a time; a reboot or poweroff stops the robot first.'''
+        cmd, estop = SYSTEM[word]
+        if not self.sys_lock.acquire(blocking=False):
+            self.get_logger().info(f'{word}: another system command is running, ignored')
+            return
         try:
-            if self.dry_run:
-                self.get_logger().info('dry run: sudo -n /usr/sbin/poweroff')
+            if estop:
+                self.get_logger().warn(f'{word}: estop, then {" ".join(cmd)}')
+                self.cmd_pub.publish(String(data='estop'))
+                time.sleep(self.estop_delay)             # the program stops the wheels first
             else:
-                r = subprocess.run(['sudo', '-n', '/usr/sbin/poweroff'], capture_output=True,
-                                   text=True, timeout=30)
-                if r.returncode != 0:
-                    raise RuntimeError((r.stderr or r.stdout).strip())
+                self.get_logger().info(f'{word}: {" ".join(cmd)}')
+            if self.dry_run:
+                self.get_logger().info('dry run: sudo -n ' + ' '.join(cmd))
+                return
+            r = subprocess.run(['sudo', '-n', *cmd], capture_output=True, text=True, timeout=30)
+            if r.returncode != 0:
+                raise RuntimeError((r.stderr or r.stdout).strip())
+            self.get_logger().info(f'{word}: done {r.stdout.strip()}')
         except Exception as e:      # noqa: BLE001 - report, keep listening
-            self.get_logger().error(f'shutdown failed: {e}')
-            self.publish_active('failed: shutdown')
+            self.get_logger().error(f'{word} failed: {e}')
         finally:
-            with self.lock:
-                self.busy = False
+            self.sys_lock.release()
 
 
 def main(args=None):

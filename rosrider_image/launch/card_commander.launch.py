@@ -16,14 +16,16 @@ def generate_launch_description():
             'family': '36h11',
             # printed set: rosrider_image/cards/make_cards.py. All cards are 500+:
             # 500-502 start/stop/estop, 510-512 speed, 520+ ADMIN, 530-538 dock_0 .. dock_8,
-            # 550+ follow (follow.launch.py), 586 shutdown (OPA111, program_switcher powers off)
-            'card_ids': [500, 501, 502, 510, 511, 512, 520, 521, 522, 523,
-                         *range(530, 539), 586],
+            # 524 reboot (was calibrate optical); 550+ follow (follow.launch.py); 585 WING ATTACK
+            # PLAN R = radio_off, 586 OPA111 = radio_on (program_switcher)
+            'card_ids': [500, 501, 502, 510, 511, 512, 520, 521, 522, 523, 524,
+                         *range(530, 539), 585, 586],
             'card_commands': ['start', 'stop', 'estop', 'speed_slow', 'speed_normal', 'speed_fast',
                               'program_follow', 'program_loop',
-                              'calibrate_trim', 'calibrate_spin',
-                              *(f'dock_{n}' for n in range(9)), 'shutdown'],
-            'hold_words': ['shutdown'],         # OPA111: held up hold_sec before it powers off
+                              'calibrate_trim', 'calibrate_spin', 'reboot',
+                              *(f'dock_{n}' for n in range(9)), 'radio_off', 'radio_on'],
+            # must be held up hold_sec: a glimpse does not reboot or silence the robot
+            'hold_words': ['reboot', 'poweroff', 'radio_off'],
             'hold_sec': 1.5,
             # filtering
             'min_margin': 50.0,
@@ -39,7 +41,7 @@ def generate_launch_description():
     )
 
     # program_follow / program_loop cards: stop one program's services, start the other's;
-    # shutdown (OPA111): estop, then power off
+    # reboot / poweroff / radio_off / radio_on: see program_switcher.py
     program_switcher = Node(
         package='rosrider_image',
         executable='program_switcher.py',
@@ -53,4 +55,21 @@ def generate_launch_description():
         emulate_tty=True,
     )
 
-    return LaunchDescription([card_commander, program_switcher])
+    # the robot nods when it takes a card while standing (no lamp to show it): cmd_vel_nod,
+    # a twist_mux input above the programs, below the joystick
+    nod = Node(
+        package='rosrider_image',
+        executable='nod.py',
+        name='nod',
+        parameters=[{
+            'command_topic': '/card/command',
+            'quiet_words': ['stop', 'estop'],
+            'nod_w': 2.5,
+            'nod_sec': 0.12,
+            'use_sim_time': False,
+        }],
+        output='screen',
+        emulate_tty=True,
+    )
+
+    return LaunchDescription([card_commander, program_switcher, nod])

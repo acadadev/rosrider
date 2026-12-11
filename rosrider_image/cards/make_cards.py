@@ -9,8 +9,11 @@ Card IDs are 500+ (tag36h11 has 0..586): 500-502 start/stop/estop, 510-512 speed
 520+ ADMIN, 530-538 dock_0 .. dock_8, 550+ follow cards (550 turns only, 551 comes to the card; 560-565 are the faces of
 the follow program's small cube, not printed here). Lower IDs are for the carpet and navigation.
 
-585-586 are the top of the family: WING ATTACK PLAN R (nothing listens to it yet) and its code,
-OPA111, which shuts the robot down (held up 1.5 s; card_commander.launch.py).
+524 REBOOT reboots the robot (it was CALIBRATE OPTICAL: the printed card does the same).
+585-586 are the top of the family: WING ATTACK PLAN R puts the robot in radio silence (Wi-Fi
+off, the program runs on), its code OPA111 brings the radio back (program_switcher.py).
+REBOOT and WING ATTACK PLAN R must be held up 1.5 s (card_commander.launch.py hold_words).
+Still to come in this deck (ADMIN, 525+): POWEROFF, RESTART THE SERVICES.
 
     python3 make_cards.py [size_mm]       black square 160 (default) or 120 mm;
                                           writes cards_16cm.pdf / cards_12cm.pdf next to this script
@@ -52,8 +55,9 @@ CARDS = [
     (521, 'PROGRAM LOOP',      'STOP FOLLOW, START LOOP',           'SWITCHES PROGRAM', True),
     (522, 'CALIBRATE TRIM',    'STRAIGHT RUNS FROM THE DOCK',       'LOOP PROGRAM',     True),
     (523, 'CALIBRATE SPIN',    'FULL TURNS AT THE DOCK',            'LOOP PROGRAM',     True),
-    (585, 'WING ATTACK PLAN R', 'DISCRIMINATOR CODE REQUIRED',      'SPECIAL', True),
-    (586, 'OPA111',            'DISCRIMINATOR CODE',                'SPECIAL', True),
+    (524, 'REBOOT',            'HOLD UP: THE ROBOT STOPS, REBOOTS', 'ANY PROGRAM',      True),
+    (585, 'WING ATTACK PLAN R', 'HOLD UP: RADIO SILENCE, RUNS ON',  'SPECIAL', True),
+    (586, 'OPA111',            'RECALL CODE: RADIO BACK ON',        'SPECIAL', True),
 ]
 
 _DICT = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11)

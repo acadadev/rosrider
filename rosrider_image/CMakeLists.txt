@@ -48,6 +48,7 @@ install(PROGRAMS
 
 install(PROGRAMS
   scripts/program_switcher.py
+  scripts/nod.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

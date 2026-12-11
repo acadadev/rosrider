@@ -6,6 +6,10 @@ twist_mux:
         topic:   'cmd_vel_joy'
         timeout: 0.5
         priority: 100
+      nod:                       # rosrider_image nod.py: the robot nods when it takes a card
+        topic:   'cmd_vel_nod'
+        timeout: 0.2
+        priority: 50
       navigation:
         topic:   'cmd_vel_stack'
         timeout: 0.5
