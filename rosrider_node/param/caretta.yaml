@@ -77,7 +77,7 @@
     AUTO_BIAS: True
     AUTO_BRAKE: False
     # adc
-    ADC_SYNC: True
+    ADC_SYNC: False
     ADC_MULTIPHASE: True
     ADC_BIPHASE: False
     # inner loop
@@ -125,3 +125,6 @@
     ALLOWED_SKIP: 3
     MONITOR_RATE: 100
     MAX_IDLE_SECONDS: 1800
+    # POLL Lock: The driver shifts its poll to land POLL_LAG_MS after the board's update (needs AUTO_SYNC: False)
+    POLL_LOCK: True
+    POLL_LAG_MS: 5.0
