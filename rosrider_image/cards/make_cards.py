@@ -12,7 +12,7 @@ the follow program's small cube, not printed here). Lower IDs are for the carpet
 524 REBOOT reboots the robot (it was CALIBRATE OPTICAL: the printed card does the same).
 585-586 are the top of the family: WING ATTACK PLAN R puts the robot in radio silence (Wi-Fi
 off, the program runs on), its code OPA111 brings the radio back (program_switcher.py).
-REBOOT and WING ATTACK PLAN R must be held up 1.5 s (card_commander.launch.py hold_words).
+REBOOT must be held up 1.5 s (card_commander.launch.py hold_words); the radio cards work at once.
 Still to come in this deck (ADMIN, 525+): POWEROFF, RESTART THE SERVICES.
 
     python3 make_cards.py [size_mm]       black square 160 (default) or 120 mm;
@@ -56,7 +56,7 @@ CARDS = [
     (522, 'CALIBRATE TRIM',    'STRAIGHT RUNS FROM THE DOCK',       'LOOP PROGRAM',     True),
     (523, 'CALIBRATE SPIN',    'FULL TURNS AT THE DOCK',            'LOOP PROGRAM',     True),
     (524, 'REBOOT',            'HOLD UP: THE ROBOT STOPS, REBOOTS', 'ANY PROGRAM',      True),
-    (585, 'WING ATTACK PLAN R', 'HOLD UP: RADIO SILENCE, RUNS ON',  'SPECIAL', True),
+    (585, 'WING ATTACK PLAN R', 'RADIO SILENCE: PROGRAM RUNS ON',  'SPECIAL', True),
     (586, 'OPA111',            'RECALL CODE: RADIO BACK ON',        'SPECIAL', True),
 ]
 

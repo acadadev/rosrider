@@ -11,7 +11,7 @@ Rules:
   - only exact codes (hamming == 0) with decision_margin >= min_margin count
   - a card must be seen confirm_frames times in a row (gap < max_gap_sec)
     'stop' / 'estop' need only stop_confirm_frames (a false stop is harmless)
-    hold_words (default 'reboot', 'poweroff', 'radio_off') must also be held in view hold_sec
+    hold_words (default 'reboot', 'poweroff') must also be held in view hold_sec
   - one command per showing: the card must leave the view for rearm_sec
     before it can fire again (holding it up does not repeat)
   - min_interval_sec between any two commands (stop/estop ignore this)
@@ -61,7 +61,7 @@ class CardCommander(Node):
         self.max_gap = float(p('max_gap_sec', 0.6))
         self.rearm_sec = float(p('rearm_sec', 1.0))
         self.min_interval = float(p('min_interval_sec', 2.0))
-        self.hold_words = [str(w).strip().lower() for w in p('hold_words', ['reboot', 'poweroff', 'radio_off'])]
+        self.hold_words = [str(w).strip().lower() for w in p('hold_words', ['reboot', 'poweroff'])]
         self.hold_sec = float(p('hold_sec', 1.5))
         self.floor_tags = floor_tags = int(p('floor_tag_count', 64))   # 16 rows x 4 cols
 
