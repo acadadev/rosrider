@@ -6,16 +6,17 @@ One card per A4 page: the command cards, the two follow cards and the ADMIN card
 (program change, calibration). The IDs and words must match card_commander.launch.py
 (card_ids / card_commands) and follow.launch.py (follow_ids / approach_ids).
 Card IDs are 500+ (tag36h11 has 0..586): 500-502 start/stop/estop, 510-512 speed,
-520+ ADMIN, 530-538 dock_0 .. dock_8, 550+ follow cards (550 turns only, 551 comes to the card; 551-556 are also the
-faces of the follow program's cube, not printed here). Lower IDs are for the carpet and navigation.
+520+ ADMIN, 530-538 dock_0 .. dock_8, 550+ follow cards (550 turns only, 551 comes to the card; 560-565 are the faces of
+the follow program's small cube, not printed here). Lower IDs are for the carpet and navigation.
 
 585-586 are the top of the family: WING ATTACK PLAN R and its code. Nothing listens to them yet.
 
     python3 make_cards.py [size_mm]       black square 160 (default) or 120 mm;
                                           writes cards_16cm.pdf / cards_12cm.pdf next to this script
 
-The command cards work at any size. The robot takes every tag for 120 mm (param/apriltag.yaml),
-so it reads a 160 mm one as 3/4 of its real distance: with the follow card it stops further off.
+The command cards work at any size. The robot takes every tag for 120 mm (param/apriltag.yaml):
+follow corrects the follow cards' distance by their real size (follow.launch.py tag_size_ids /
+tag_sizes), so a follow card printed at another size must be listed there.
 
 Print at 100% / actual size. The 100 mm check line at the bottom of each page must
 measure 100 mm.
