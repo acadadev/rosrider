@@ -41,6 +41,13 @@ void update_right_wheel(uint32_t position) {
     right_prev_position = right_position;
 }
 
+// start counting from here: no travel
+void set_wheels(uint32_t left, uint32_t right) {
+    left_position = left_prev_position = left;
+    right_position = right_prev_position = right;
+    left_delta_position = right_delta_position = 0;
+}
+
 // methods return delta position, and after they are observed set to zero
 int32_t get_left_delta(void) {
     int32_t delta_position = left_delta_position;

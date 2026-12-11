@@ -12,6 +12,7 @@
 #include <tf2_ros/transform_broadcaster.h>
 #include <rcl/timer.h>
 #include <algorithm>
+#include <cmath>
 
 #ifdef __cplusplus
 extern "C"{
@@ -36,6 +37,9 @@ extern "C"{
 #define POLL_LOCK_NEAR 0.02             // this close counts as locked, and the drift is learned
 #define POLL_LOCK_COUNT 20              // polls in a row to call it locked, or lost
 #define POLL_LAG_MAX 0.4                // lag limit. the phase error wraps at half a period
+
+// odometry: how far seq may be from our own clock, in updates
+#define SEQ_TIME_TOLERANCE 2
 
 using namespace std;
 using std::placeholders::_1;
@@ -404,7 +408,7 @@ class ROSRider : public rclcpp::Node {
 		uint8_t prev_MTR_STATUS;
 
 		rclcpp::Time current_time;
-		rclcpp::Time prev_time;
+		std::chrono::steady_clock::time_point last_good_time;   // when last_good_seq was read
 		rclcpp::Time corrected_time;
 		rclcpp::Time prev_corrected_time;
 
@@ -440,7 +444,6 @@ class ROSRider : public rclcpp::Node {
 				}
 				// status_buffer still holds the previous packet: do not process it again
 				bad_polls++;
-				prev_time = current_time;
 				return;
 			} else { 
 				i2c_read_status_error_count = 0; 
@@ -456,7 +459,11 @@ class ROSRider : public rclcpp::Node {
                 phase_error += UPDATE_PERIOD_RTC_TICKS;
             }
 			
-			if(crc8ccitt(status_buffer, 29) == packet_checksum) {
+			// the board let go of the bus before the end of the packet: the rest reads FF, seq, age and
+			// checksum too. One in 256 of these passes the checksum, with a status byte of FF
+			bool ff_tail = packet_seq == 0xFF && status_buffer[29] == 0xFF && status_buffer[30] == 0xFF && packet_checksum == 0xFF;
+
+			if(!ff_tail && crc8ccitt(status_buffer, 29) == packet_checksum) {
 
 				i2c_read_status_checksum_error_count = 0;
 
@@ -473,7 +480,6 @@ class ROSRider : public rclcpp::Node {
 					// skip if same packet
 					RCLCPP_INFO(this->get_logger(), "Repeat SEQ: %d, SKIP", packet_seq);
 
-					prev_time = current_time;
 					read_state = STATUS_SEQ_REPEAT;
 					return;
 
@@ -497,20 +503,33 @@ class ROSRider : public rclcpp::Node {
 				enc_dir_left = (status_buffer[24] & 0x0F) - 1;
 	            enc_dir_right = ((status_buffer[24] & 0xF0) >> 4) - 1;
 
-				update_left_wheel(encoder_left);
-				update_right_wheel(encoder_right);
-
-				// velocity time base: the board's own update period, times the packets since the
-				// last good one. The encoder counts are cumulative, so a lost packet's travel is in
-				// this delta. The Pi's read interval jitters on a busy Pi (reads bunch up a few ms
-				// apart) and made the /odom speed spike; it is only the fallback now.
-				double delta_seconds;
-				if(seq_steps >= 1 && seq_steps <= params_uint8[PARAM_ALLOWED_SKIP]) {
-					delta_seconds = seq_steps * UPDATE_PERIOD;
-				} else {
-					delta_seconds = ( (double) ( current_time.nanoseconds() - prev_time.nanoseconds() ) ) / NS_CONVERSION_CONSTANT;
+				// velocity time base: the board's own update period, times the updates since the last
+				// good packet. The encoder counts are cumulative, so a lost packet's travel is in this
+				// delta. The Pi's read interval jitters on a busy Pi (reads bunch up a few ms apart)
+				// and made the /odom speed spike: our clock only says about how many updates it was, as
+				// seq wraps at 256. If the two disagree the board has restarted, and its counts with it.
+				int updates = 0;        // 0 = cannot tell: first packet, or the board restarted
+				if(last_good_seq >= 0) {
+					long expected = std::lround(std::chrono::duration<double>(read_start - last_good_time).count() / UPDATE_PERIOD);
+					int8_t off = (int8_t) (uint8_t) (seq_steps - expected);
+					if(abs(off) <= SEQ_TIME_TOLERANCE && expected + off >= 1) {
+						updates = expected + off;
+					} else {
+						RCLCPP_INFO(this->get_logger(), "Board restarted? seq %d after %d, expected %ld steps: odometry continues from here", packet_seq, last_good_seq, expected);
+					}
 				}
+
+				if(updates > 0) {
+					update_left_wheel(encoder_left);
+					update_right_wheel(encoder_right);
+				} else {
+					// new starting point, not travel
+					set_wheels(encoder_left, encoder_right);
+				}
+
+				double delta_seconds = updates * UPDATE_PERIOD;
 				last_good_seq = packet_seq;
+				last_good_time = read_start;
 
 				update_pose(delta_seconds);
 	            quaternion_from_euler(0, 0, pose_theta);      
@@ -549,6 +568,7 @@ class ROSRider : public rclcpp::Node {
 	            	if(SYS_STATUS & 0x40) { 
 					    send_device_reset();
 					    rclcpp::sleep_for(1000ms);
+					    last_good_seq = -1;     // its counts start over
 	            	}
 	            }
 
@@ -685,9 +705,6 @@ class ROSRider : public rclcpp::Node {
 				exit(0);
 			}
 
-			// notice: do not return without these
-			prev_time = current_time;
-            
 		}
 
 		// POLL LOCK
