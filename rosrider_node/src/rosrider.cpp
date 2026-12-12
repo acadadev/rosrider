@@ -337,6 +337,17 @@ class ROSRider : public rclcpp::Node {
 
                             if( send_result == UPDATE_SUCCESS ) {
                                 result.successful &= true;
+                                // BASE_WIDTH: the board only stores it (firmware 2026-12-12 on: no
+                                // reboot request; an older board asks for one, handled where the status
+                                // is read: board reset, odometry goes on). In PID mode the board does not
+                                // use it: this node does, in odometry and for the twist -> wheel targets,
+                                // so its own copy takes the new value at once. Change it standing.
+                                if( parameter.get_name() == "BASE_WIDTH" ) {
+                                    params_float[PARAM_BASE_WIDTH] = (float) parameter.as_double();
+                                    ANGULAR_OMEGA = (params_float[PARAM_BASE_WIDTH] / (WHEEL_CIRCUMFERENCE * 2.0f)) * 2.0f * M_PI;
+                                    RCLCPP_INFO(this->get_logger(), "BASE_WIDTH %.4f: odometry and turns use it now "
+                                                "(to keep it: param yaml)", params_float[PARAM_BASE_WIDTH]);
+                                }
                             } else {
                                 RCLCPP_ERROR(this->get_logger(),
                                              "Failed Parameter Change Callback: '%s', error code: %d. indices: param_index=%d",

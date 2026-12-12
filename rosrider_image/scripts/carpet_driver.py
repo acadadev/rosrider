@@ -50,16 +50,20 @@ Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
                           spot after each. Then it sets the trim on the board: rosrider_node's
                           TRIM_CONSTANT += the runs' mean trim change (+ curves left, as
                           the rosrider parameter docs have it), at most trim_max_step,
-                          read and set with the parameter service (trim_node; '' = report
-                          only). For this session only: rosrider_node starts from
+                          read and set with its parameter service (parameter rosrider_node,
+                          the node's name). For this session only: rosrider_node starts from
                           param/duckiebot.yaml again; the log says the value to put there.
                           The motors' pull is not the same every run: run it again to see
                           the curvature shrink (it grows if the sign were the other way).
+                          Both calibrations first read BASE_WIDTH from rosrider_node (there
+                          is no copy here): no rosrider_node (the simulation, where the
+                          wheel separation is exact anyway) or no answer in 3 s, no
+                          calibration.
     calibrate_spin        to the same spot, facing as parked; then turns on the spot,
                           calibrate_spin_turns counterclockwise, then as many clockwise, at
                           calibrate_spin_w. Odometry's turn against the tags' over the same
                           stretch gives the effective wheel separation:
-                              base_width_effective_m = base_width x odometry's turn / tags'
+                              base_width_effective_m = BASE_WIDTH x odometry's turn / tags'
                           the BASE_WIDTH that makes odometry's turns right. It is not the
                           tape measure's: it takes in the wheel size's error (odometry's
                           distance off by a factor, calibrate_trim's odom_scale, puts its
@@ -70,12 +74,12 @@ Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
                           against it, so stretches with no tag in view lose nothing; each
                           direction reports the largest such gap. The two directions should
                           agree within a few mm.
-                          Not set by itself: the operator sets BASE_WIDTH in rosrider_node's
-                          param/duckiebot.yaml (read at start: restart rosrider) and
-                          base_width in carpet_driver.launch.py to the same value, together:
-                          the report divides by base_width, so with only one changed the
-                          next run is off. A run after the change should report about the
-                          new value.
+                          Not set by itself: the operator tries it on the robot, standing:
+                              ros2 param set /rosrider_node BASE_WIDTH 0.115
+                          rosrider_node takes it at once, in odometry and in its turns (and
+                          passes it to the board, which only stores it), so the next spin
+                          reads it and should report about it. To keep it: BASE_WIDTH in
+                          rosrider_node's param/duckiebot.yaml (a param set lasts the session).
   Results: each goes to the log, to carpet/calibration (latched), and is appended to its
   routine's history file, calibrate_history with {kind} = trim or spin: on the robot (user
   can) /home/can/.ros/calibrate_trim.yaml and calibrate_spin.yaml; the trim set on the board
@@ -333,13 +337,15 @@ class CarpetDriver(Node):
         self.cal_max_lateral = p('calibrate_max_lateral_m', 0.7)
         self.cal_tag_lost = p('calibrate_tag_lost_sec', 1.0)
         self.cal_fit_skip = p('calibrate_fit_skip_m', 0.15)  # start-up kick, not fitted
-        self.base_width = p('base_width', 0.1)
         self.cal_history = p('calibrate_history', '~/.ros/calibrate_{kind}.yaml')   # one per routine
-        # calibrate_trim sets the trim on the board (rosrider_node's TRIM_CONSTANT) for this
-        # session: the runs' mean change, at most trim_max_step at a time; '' = report only
-        self.trim_node = p('trim_node', 'rosrider_node')
+        # the calibrations read BASE_WIDTH from rosrider_node as they start (there is no copy
+        # here); calibrate_trim then sets the trim on the board (its TRIM_CONSTANT) for this
+        # session: the runs' mean change, at most trim_max_step at a time
+        self.trim_node = p('rosrider_node', 'rosrider_node')
         self.trim_max_step = p('trim_max_step', 0.01)
-        self.trim_client = AsyncParameterClient(self, self.trim_node) if self.trim_node else None
+        self.trim_client = AsyncParameterClient(self, self.trim_node)
+        self.base_width = None                            # m, rosrider_node's, read per calibration
+        self.bw_asked = None                              # calibration waiting for BASE_WIDTH
         self.spin_turns = p('calibrate_spin_turns', 3)       # each way
         self.spin_w = p('calibrate_spin_w', 0.5)              # rad/s
         self.spin_alpha = p('calibrate_spin_accel', 1.0)      # rad/s^2
@@ -518,9 +524,9 @@ class CarpetDriver(Node):
         elif word == 'estop':
             self.go_idle('command estop')
         if word in ('stop', 'estop'):
-            self.cal_pending, self.cal, self.cal_deferred = False, None, False
+            self.cal_pending, self.cal, self.cal_deferred, self.bw_asked = False, None, False, None
         elif word in ('calibrate_trim', 'calibrate_spin'):
-            self.calibrate(word[len('calibrate_'):])
+            self.ask_base_width(word[len('calibrate_'):])
         elif word == 'reverse':
             self.reverse()
         elif word == 'dock' or word.startswith('dock_') or word.startswith('dock '):
@@ -571,6 +577,40 @@ class CarpetDriver(Node):
         return [self.lane_leg(name, self.lanes[name].s[i])]
 
     # ---------------------------------------------------------------- calibrate
+
+    def ask_base_width(self, kind):
+        '''Read BASE_WIDTH from rosrider_node, then calibrate. Its value is the one odometry
+        counts with (it takes a new one at once, ros2 param set), so the report goes by it.
+        No rosrider_node (the simulation), no answer within 3 s, or a stop meanwhile: no
+        calibration.'''
+        log = self.get_logger()
+        if self.bw_asked is not None:
+            log.warn(f'calibrate {kind}: still waiting for {self.trim_node}')
+            return
+        if not self.trim_client.services_are_ready():
+            log.warn(f'calibrate {kind}: no {self.trim_node} to read BASE_WIDTH from: not calibrating')
+            return
+        self.bw_asked = kind
+        fut = self.trim_client.get_parameters(['BASE_WIDTH'])
+
+        def answered():
+            timer.cancel()
+            kind_now, self.bw_asked = self.bw_asked, None
+            if kind_now != kind:                                 # stop / estop meanwhile
+                return
+            try:
+                bw = fut.result().values[0].double_value if fut.done() else None
+            except Exception:                                    # noqa: BLE001
+                bw = None
+            if not bw or bw <= 0.0:
+                log.warn(f'calibrate {kind}: no BASE_WIDTH from {self.trim_node}: not calibrating')
+                return
+            self.base_width = round(bw, 5)
+            log.info(f'calibrate {kind}: BASE_WIDTH {self.base_width} m ({self.trim_node})')
+            self.calibrate(kind)
+            self.publish_state()
+        timer = self.create_timer(3.0, lambda: answered() if not fut.done() else None)
+        fut.add_done_callback(lambda _: answered())       # after the timer: it may run at once
 
     def calibrate(self, kind='trim'):
         '''Go to spot calibrate_spot, facing as parked there (closed loop, so any trim will
@@ -770,8 +810,6 @@ class CarpetDriver(Node):
         '''TRIM_CONSTANT on the board += change (at most trim_max_step): read it, then set it.
         For this session only: rosrider_node starts from param/duckiebot.yaml again.'''
         log = self.get_logger()
-        if self.trim_client is None:
-            return
         if not self.trim_client.services_are_ready():
             log.warn(f'calibrate trim: no {self.trim_node} parameter service: trim not set')
             return
@@ -882,7 +920,7 @@ class CarpetDriver(Node):
         F = np.array(c['fixes']) if c['fixes'] else np.zeros((0, 6))
         res = {'kind': 'spin', 'time': datetime.datetime.now().isoformat(timespec='seconds'),
                'turns_each_way': self.spin_turns, 'w': self.spin_w, 'fixes': int(len(F)),
-               'base_width_assumed': self.base_width}
+               'base_width_assumed': self.base_width, 'base_width_from': self.trim_node}
         out_dirs = {}
         for d, name in ((1, 'ccw'), (-1, 'cw')):
             G = F[F[:, 5] == d] if len(F) else F
@@ -913,7 +951,7 @@ class CarpetDriver(Node):
             bw = [v['base_width_effective_m'] for v in out_dirs.values()]
             res['base_width_effective_m'] = round(float(np.mean(bw)), 5)
             lines.append(f'  effective wheel separation {res["base_width_effective_m"]:.5f} m '
-                         f'(assumed {self.base_width}; history in {self.history("spin")})')
+                         f'(BASE_WIDTH now {self.base_width}; history in {self.history("spin")})')
         log.info('\n'.join(lines))
         self.cal_write(res)
 
