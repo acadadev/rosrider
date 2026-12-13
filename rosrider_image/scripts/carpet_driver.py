@@ -337,7 +337,9 @@ class CarpetDriver(Node):
         self.imu_yaw = p('imu_yaw', 'orientation')       # orientation (the IMU's filter) or gyro
         self.gyro = GyroOdom(p('imu_timeout_sec', 0.5)) if self.imu_topic else None
         self.gyro_stale = True                           # for the log: when it changes
-        self.wheel_hist = collections.deque(maxlen=200)  # (t, (x, y, yaw)) /odom as it came
+        # (t, (x, y, yaw)) /odom as it came; long enough for a whole trim run (the mat's top
+        # lane at calibrate_speed: about 16 s), 37 s at UPDATE_RATE 32
+        self.wheel_hist = collections.deque(maxlen=1200)
         self.fix_alpha = p('fix_alpha', 0.5)             # how far each tag fix pulls the pose
         # ... and standing still (the wheels' odometry): the tags in view do not change, so
         # the fixes do not jump; a pivot's end (pivot_settle_sec) then settles on them
