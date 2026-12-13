@@ -6,8 +6,9 @@ the gazebo april worlds include it with use_sim_time:=true and their odometry.
 
 carpet_driver fuses /carpet_pose (carpet_localization.launch.py) with the odometry
 (odom_topic: the wheels' /odom) -> /carpet/fused_pose and map -> odom, and drives the
-mat's loop (rosrider_image/floor/mat_16x4_track.yaml: one clockwise lane round the edge
-cells, the dock on it by the top-left corner, facing east) on /card/command: start,
+mat's loop (rosrider_image/floor/mat_16x4_stadium.yaml: one clockwise lane, two straights
+and two half circles, the dock beside it by the top-left corner, facing east) on
+/card/command: start,
 stop, estop, dock_N, speed_slow / speed_normal / speed_fast, calibrate_trim /
 calibrate_spin. Idle it only localizes. It drives /cmd_vel_stack; twist_mux forwards it to
 /cmd_vel, the joystick on /cmd_vel_joy taking priority. On the robot odom ->
@@ -84,9 +85,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('odom_topic', default_value='/odom'),
-        DeclareLaunchArgument('track', default_value='mat_16x4_track.yaml',
-                              description='track file in rosrider_image/floor: mat_16x4_track.yaml '
-                                          '(rectangle, round corners) or mat_16x4_stadium.yaml'),
+        DeclareLaunchArgument('track', default_value='mat_16x4_stadium.yaml',
+                              description='track file in rosrider_image/floor: mat_16x4_stadium.yaml '
+                                          '(the mat) or floor_21x11_track.yaml (the carpet)'),
         DeclareLaunchArgument('imu', default_value='false',
                               description='heading from the IMU (imu_topic), distance from the wheels'),
         DeclareLaunchArgument('imu_topic', default_value='/imu/data'),

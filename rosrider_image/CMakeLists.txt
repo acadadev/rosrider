@@ -14,7 +14,7 @@ install(
 
 # the floors' roads for programs: the carpet (floor/make_floor.py --track) and the mat
 install(
-  FILES floor/floor_21x11_track.yaml floor/mat_16x4_track.yaml floor/mat_16x4_stadium.yaml
+  FILES floor/floor_21x11_track.yaml floor/mat_16x4_stadium.yaml
   DESTINATION share/${PROJECT_NAME}/floor
 )
 

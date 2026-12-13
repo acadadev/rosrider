@@ -1,8 +1,7 @@
 # Copyright (c) 2026 Acada Robotics and Can Altineller
 #
-# A stadium-shaped route on the 16 x 4 AprilTag mat (the same mat as mat_16x4_track.yaml):
-# two straights joined by two half circles, in place of that file's rectangle with small
-# round corners. carpet_driver.launch.py track:=mat_16x4_stadium.yaml.
+# The 16 x 4 AprilTag mat (0.12 m tags, 0.25 m apart) and its route: a stadium, two
+# straights joined by two half circles. carpet_driver.launch.py's default track.
 #
 #   tag 0                                              tag 15
 #    o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o
@@ -16,14 +15,13 @@
 # The straights run between the tag rows, through the edge cells' centres (y -0.125 and
 # -0.625), from x 0.625 to 3.125. Half circles of radius 0.25 centred between them
 # (y -0.375): the tip of each passes between the second- and third-last tag columns
-# (x 0.375 and 3.375), not between the last two as the rectangle's ends do (x 0.125 and
-# 3.625), so the camera has tags ahead of it all the way round a turn. Each end is one
-# steady turn of 4 1/m (1.2 rad/s at 0.3 m/s) instead of two 90 degree corners of 8 1/m
-# with a short straight between them (2.4 rad/s, on, off, on).
-# The dock (spot 0, the DOCK 0 card) stays where it is on the mat (mat_16x4_track.yaml's,
-# x 0.25 y -0.125, facing east), beside the lane: dock goes round the lane to leave_s,
-# on the west half circle where the lane points at the spot, stops, drives straight onto
-# the spot (0.38 m) and turns to face east; start joins the lane from it.
+# (x 0.375 and 3.375), not between the last two (x 0.125 and 3.625), so the camera has
+# tags ahead of it all the way round a turn. Each end is one steady turn of 4 1/m (1.2
+# rad/s at 0.3 m/s), not two 90 degree corners of 8 1/m (the rectangle this replaced).
+# The dock (spot 0, the DOCK 0 card) is at x 0.25 y -0.125, facing east, beside the
+# lane: dock goes round the lane to leave_s, on the west half circle where the lane points
+# at the spot, stops, drives straight onto the spot (0.38 m) and turns to face east;
+# start joins the lane from it.
 carpet: {nx: 16, ny: 4, pitch: 0.25, tag_size: 0.12, id: j * nx + i, tag_centre: '[i * pitch, -j * pitch]',
   frame: 'origin at the centre of tag 0, x along i, y against j, z up'}
 lanes:

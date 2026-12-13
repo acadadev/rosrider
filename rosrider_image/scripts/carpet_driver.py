@@ -3,7 +3,7 @@
 Copyright (c) 2026 Acada Robotics and Can Altineller
 
 carpet_driver.py - localize on an AprilTag floor and drive its loop: the carpet's two
-lanes (floor_21x11_track.yaml) or the mat's one (mat_16x4_track.yaml).
+lanes (floor_21x11_track.yaml) or the mat's one (mat_16x4_stadium.yaml).
 
 Everything comes from the track file (rosrider_image/floor/): lanes, stop lines, zones
 and parking spots, in metres in the floor's frame (map). The carpet's track comes from

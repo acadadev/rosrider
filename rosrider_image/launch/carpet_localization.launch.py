@@ -13,7 +13,7 @@ carpet_localization:=debug) before keeping it. max_rms_px rejects fits whose cor
 by more than that on average: the robot's camera, fitted with K only, leaves 6-40 px (the
 pose is still within a few cm), so the robot's default (50) all but turns it off; gazebo's
 ideal camera fits under 3 px and passes 3. The mat: 16 x 4 tags, 0.25 m apart, black
-squares 0.12 m, tag 0 at the origin (rosrider_image/floor/mat_16x4_track.yaml). The
+squares 0.12 m, tag 0 at the origin (rosrider_image/floor/mat_16x4_stadium.yaml). The
 fusion with odometry, and map -> odom, are carpet_driver's (carpet_driver.launch.py), which
 localizes idle as well.
 
