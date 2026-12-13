@@ -39,9 +39,9 @@ Carpet lanes (right-hand traffic): clockwise = inner lane, counterclockwise = ou
   The blue speed traps are not used.
   A dock spot on a lane (the mat's, a spot with lane and s): the robot is parked on the
   lane facing along it (the spot's yaw_deg); start drives on round from there, dock
-  drives round to it and stops on it. A spot beside its lane (lane and leave_s, the
-  stadium route's): dock stops on the lane at leave_s, drives straight onto the spot
-  and turns to its yaw_deg; start joins the lane from it.
+  drives round to it and stops on it. A spot beside its lane (lane, leave_s and join_s,
+  the stadium route's): dock stops on the lane at leave_s, drives straight onto the spot
+  and turns to its yaw_deg; start drives straight from it onto the lane at join_s.
 
 Steering on a path: curvature feed-forward + heading and lateral feedback,
     w = v * (kappa(s + v * ff_preview_sec) - k_heading * e_heading - k_lateral * e_lateral)
@@ -630,8 +630,17 @@ class CarpetDriver(Node):
         x, y, yaw = pose
         spots = self.track['parking_spots']
         spot = min(spots, key=lambda sp: math.hypot(x - sp['centre'][0], y - sp['centre'][1]))
-        if 'lane' not in spot and math.hypot(x - spot['centre'][0], y - spot['centre'][1]) < self.spot_radius:
+        at_spot = math.hypot(x - spot['centre'][0], y - spot['centre'][1]) < self.spot_radius
+        if 'lane' not in spot and at_spot:
             return self.plan_dock_exit(spot)              # (a spot on a lane: join the lane)
+        if 'join_s' in spot and at_spot:                  # beside its lane: straight onto it
+            name, s = spot['lane'], float(spot['join_s'])
+            path = self.lanes[name]
+            i = path.index(s)
+            self.get_logger().info(f'start: straight onto the {name} lane at s {s:.2f}')
+            return [Leg('path', 'onto the lane', path=Path([line((x, y), (path.x[i], path.y[i]))], cyclic=False),
+                        through=True),
+                    self.lane_leg(name, s)]
         # on the loop: the lane that runs the way the robot faces
         best = None
         for name, path in self.lanes.items():
