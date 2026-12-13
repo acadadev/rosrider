@@ -39,10 +39,16 @@ Carpet lanes (right-hand traffic): clockwise = inner lane, counterclockwise = ou
   The blue speed traps are not used.
   A dock spot on a lane (the mat's, a spot with lane and s): the robot is parked on the
   lane facing along it (the spot's yaw_deg); start drives on round from there, dock
-  drives round to it and stops on it.
+  drives round to it and stops on it. A spot beside its lane (lane and leave_s, the
+  stadium route's): dock stops on the lane at leave_s, drives straight onto the spot
+  and turns to its yaw_deg; start joins the lane from it.
 
 Steering on a path: curvature feed-forward + heading and lateral feedback,
     w = v * (kappa(s + v * ff_preview_sec) - k_heading * e_heading - k_lateral * e_lateral)
+kappa is the track's curvature averaged over ff_avg_sec of travel round that point: a
+line meets an arc with a step in curvature (the mat's corners: 0 -> 8 1/m), and taken at
+one point the step goes into w whole, the robot turning in jerks; averaged it is a ramp
+of ff_avg_sec. 0 = one point.
 Speed: the speed preset's v_max all the way round, curves included (no slowing for them),
 braking at linear_decel only ahead of stop lines and path ends. Turns on the spot: P on yaw,
 at least pivot_w_min, steered on the heading pivot_lead_sec ahead (the turn coasts on
@@ -219,6 +225,25 @@ class Path:
         self.s, self.x, self.y = np.concatenate(s), xy[:, 0], xy[:, 1]
         self.yaw, self.k = np.concatenate(yaw), np.concatenate(k)
         self.length, self.cyclic, self.ds = s0, cyclic, ds
+        # integral of the curvature from s 0 at each sample, for k_mean
+        nxt = np.append(self.s[1:], s0 if cyclic else self.s[-1])
+        self.K = np.concatenate([[0.0], np.cumsum(self.k * (nxt - self.s))])
+
+    def k_int(self, s):
+        '''Integral of the curvature from s 0 to s (round and round on a cyclic path).'''
+        n = 0
+        if self.cyclic:
+            n, s = divmod(s, self.length)
+        else:
+            s = min(max(s, 0.0), self.s[-1])
+        i = self.index(s)
+        return n * self.K[-1] + self.K[i] + self.k[i] * (s - self.s[i])
+
+    def k_mean(self, s, span):
+        '''Curvature averaged over span metres round s (at s itself when span is 0).'''
+        if span <= self.ds:
+            return float(self.k[self.index(s)])
+        return float((self.k_int(s + span / 2) - self.k_int(s - span / 2)) / span)
 
     def index(self, s):
         if self.cyclic:
@@ -323,6 +348,7 @@ class CarpetDriver(Node):
         self.k_heading = p('k_heading', 6.0)
         self.k_lateral = p('k_lateral', 25.0)
         self.ff_preview = p('ff_preview_sec', 0.3)
+        self.ff_avg = p('ff_avg_sec', 0.3)               # curvature averaged over this much travel
         self.pivot_kp = p('pivot_kp', 2.5)
         self.pivot_w_min = p('pivot_w_min', 0.25)
         self.pivot_tol = math.radians(p('pivot_tol_deg', 1.5))
@@ -1073,12 +1099,20 @@ class CarpetDriver(Node):
             if spot['lane'] != lane:
                 self.get_logger().warn(f'dock: spot {n} is on the {spot["lane"]} lane, not {lane}')
                 return
-            park_s = float(spot['s'])
+            # on the lane at s; or off it (leave_s): stop on the lane at leave_s, straight
+            # from there onto the spot
+            park_s = float(spot['leave_s'] if 'leave_s' in spot else spot['s'])
             while park_s < lane_leg.s_u + 0.05:
                 park_s += lane_leg.path.length
             lane_leg.park_s, lane_leg.exit_s = park_s, None
             self.legs = [Leg('pivot', f'parked on spot {n}: face as parked', yaw=self.spot_yaw(spot))]
-            self.get_logger().info(f'dock: on round the {lane} lane to spot {n}')
+            if 'leave_s' in spot:
+                path = lane_leg.path
+                i = path.index(float(spot['leave_s']))
+                self.legs.insert(0, Leg('path', f'to spot {n}', path=Path(
+                    [line((path.x[i], path.y[i]), spot['centre'])], cyclic=False)))
+            self.get_logger().info(f'dock: on round the {lane} lane to spot {n}' +
+                                   (f', off it at s {spot["leave_s"]}' if 'leave_s' in spot else ''))
             return
         exit_s, legs = self.plan_dock_entry(lane, spot)
         L = lane_leg.path.length
@@ -1329,13 +1363,15 @@ class CarpetDriver(Node):
         yp = path.yaw[i]
         e_lat = -math.sin(yp) * dx + math.cos(yp) * dy
         e_head = wrap(pose[2] - yp)
-        kappa = path.k[path.index(path.s[i] + max(v, 0.05) * self.ff_preview)]
+        vv = max(v, 0.05)
+        kappa = path.k_mean(path.s[i] + vv * self.ff_preview, vv * self.ff_avg)
         w = v * (kappa - self.k_heading * e_head - self.k_lateral * e_lat)
         if v < 0.03:                                     # starting off: hold the heading
             w = -2.0 * e_head
         self.send(v, max(min(w, self.w_max), -self.w_max))
 
     LIVE = {'k_lateral': 'k_lateral', 'k_heading': 'k_heading', 'ff_preview_sec': 'ff_preview',
+            'ff_avg_sec': 'ff_avg',
             'fix_alpha': 'fix_alpha', 'fix_alpha_still': 'fix_alpha_still',
             'pivot_w_min': 'pivot_w_min', 'pivot_lead_sec': 'pivot_lead',
             'pivot_settle_sec': 'pivot_settle', 'pivot_kp': 'pivot_kp'}

@@ -42,12 +42,11 @@ pivot_lead_sec (0.0), pivot_tol_deg (6.0), k_lateral (25.0), k_heading (6.0).
 
   ros2 topic pub --once /card/command std_msgs/msg/String "{data: start}"
 '''
-import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -61,7 +60,7 @@ def generate_launch_description():
         executable='carpet_driver.py',
         name='carpet_driver',
         parameters=[{
-            'track_file': os.path.join(pkg_rosrider_image, 'floor', 'mat_16x4_track.yaml'),
+            'track_file': PathJoinSubstitution([pkg_rosrider_image, 'floor', LaunchConfiguration('track')]),
             'odom_topic': LaunchConfiguration('odom_topic'),
             'imu_topic': PythonExpression(["'", LaunchConfiguration('imu_topic'), "' if '",
                                            LaunchConfiguration('imu'), "'.lower() == 'true' else ''"]),
@@ -85,6 +84,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('odom_topic', default_value='/odom'),
+        DeclareLaunchArgument('track', default_value='mat_16x4_track.yaml',
+                              description='track file in rosrider_image/floor: mat_16x4_track.yaml '
+                                          '(rectangle, round corners) or mat_16x4_stadium.yaml'),
         DeclareLaunchArgument('imu', default_value='false',
                               description='heading from the IMU (imu_topic), distance from the wheels'),
         DeclareLaunchArgument('imu_topic', default_value='/imu/data'),
