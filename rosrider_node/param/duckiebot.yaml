@@ -3,7 +3,7 @@
     # DRIVER config
     DRIVE_MODE: 3
     CONFIG_FLAGS: 112
-    UPDATE_RATE: 32    # board loop, odometry and /odom (32: the RTC's 32768 Hz divides evenly)
+    UPDATE_RATE: 20    # board loop, odometry and /odom (was 32; 20 with the IMU at 25 Hz, 2026-12-14)
     # PWM config
     PWM_DIV: 16
     PWM_SCALE: 256
@@ -122,7 +122,7 @@
     I2C_ADDRESS: 0x3c
     DEBUG: False
     RTC_TRIM: 0x7FFF
-    ALLOWED_SKIP: 5    # command timeout 5 / 32 Hz = 156 ms (was 3 / 20 Hz = 150 ms)
+    ALLOWED_SKIP: 3    # command timeout 3 / 20 Hz = 150 ms
     MONITOR_RATE: 100
     MAX_IDLE_SECONDS: 1800
     # POLL Lock: The driver shifts its poll to land POLL_LAG_MS after the board's update (needs AUTO_SYNC: False)

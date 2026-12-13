@@ -65,7 +65,7 @@ def hist_at(hist, t):
 class GyroOdom:
     '''Odometry from the wheels' distance and the IMU's heading.
 
-    add_imu at the IMU's rate (50 Hz): its yaw (the filter's orientation, or None to
+    add_imu at the IMU's rate (25 Hz): its yaw (the filter's orientation, or None to
     integrate the gyro's rate) and the gyro's turn rate, stamped on the Pi's clock.
     add_wheels at the wheels' rate (20 Hz): the wheels' odometry pose; returns this
     odometry's pose at that time. Each wheel step's distance is laid along the heading
