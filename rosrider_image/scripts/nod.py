@@ -27,6 +27,8 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from std_msgs.msg import String
 
+from events_executor import executor_for
+
 
 class Nod(Node):
 
@@ -99,8 +101,9 @@ class Nod(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = Nod()
+    ex = executor_for(node)
     try:
-        rclpy.spin(node)
+        ex.spin()
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:

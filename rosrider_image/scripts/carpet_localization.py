@@ -39,6 +39,8 @@ from scipy.spatial.transform import Rotation as R
 from sensor_msgs.msg import CameraInfo
 from tf2_ros import Buffer, TransformException, TransformListener
 
+from events_executor import executor_for
+
 # Corners of a tag in its own printed frame (x to the tag's right, y to its top, in
 # units of half the black square), in the order apriltag reports them.
 CORNERS = np.array([[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]])
@@ -234,8 +236,9 @@ class CarpetLocalization(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = CarpetLocalization()
+    ex = executor_for(node)
     try:
-        rclpy.spin(node)
+        ex.spin()
     except KeyboardInterrupt:
         pass
     finally:

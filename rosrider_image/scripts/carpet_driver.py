@@ -154,6 +154,7 @@ from std_msgs.msg import String
 from tf2_ros import TransformBroadcaster
 
 from carpet_fusion import Fusion, GyroOdom, compose, hist_at, inverse, map_odom_tf, wrap, yaw_of   # same dir
+from events_executor import executor_for
 
 
 def spin_turned(fix_t, fix_yaw, odo_t, odo_cum):
@@ -1509,8 +1510,9 @@ class CarpetDriver(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = CarpetDriver()
+    ex = executor_for(node)
     try:
-        rclpy.spin(node)
+        ex.spin()
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
