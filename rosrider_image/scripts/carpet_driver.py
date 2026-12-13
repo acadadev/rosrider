@@ -14,6 +14,15 @@ processing: the robot's pose is carpet_localization's /carpet_pose (from the apr
 detections only), carried between tag fixes by the wheel odometry on /odom: the Fusion
 class of carpet_fusion.py. Idle, it only localizes: drive with the joystick and watch.
 
+With imu_topic set (launch: imu:=true, /imu/data) the odometry between fixes is the
+wheels' distance along the IMU's heading (GyroOdom, carpet_fusion.py): the wheels count
+turns wrong (BASE_WIDTH, scrub on the mat), the gyro does not, and the turn rate the
+pose is pushed on by is the gyro's. imu_yaw: orientation (the change in the IMU
+filter's yaw, default) or gyro (its rate, integrated). No IMU data for imu_timeout_sec:
+the wheels' heading, logged, until it comes back. Unchanged either way: the
+calibrations measure the wheels' own odometry, and map -> odom is to rosrider_node's
+odom frame (the wheels'). Default: imu_topic '' (the wheels alone, as before).
+
 Carpet lanes (right-hand traffic): clockwise = inner lane, counterclockwise = outer lane.
 
   boot    parked on dock spot start_spot, nose north (to the spur): until the first tag
@@ -116,6 +125,7 @@ Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
   ros2 topic pub --once /card/command std_msgs/msg/String "{data: dock_3}"
   ros2 topic pub --once /card/command std_msgs/msg/String "{data: dock}"
 '''
+import collections
 import datetime
 import math
 import os
@@ -125,6 +135,7 @@ import rclpy
 import yaml
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from nav_msgs.msg import Odometry
+from sensor_msgs.msg import Imu
 from nav_msgs.msg import Path as PathMsg
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.executors import ExternalShutdownException
@@ -136,7 +147,7 @@ from rclpy.time import Time
 from std_msgs.msg import String
 from tf2_ros import TransformBroadcaster
 
-from carpet_fusion import Fusion, map_odom_tf, wrap, yaw_of   # same dir
+from carpet_fusion import Fusion, GyroOdom, compose, hist_at, inverse, map_odom_tf, wrap, yaw_of   # same dir
 
 
 def spin_turned(fix_t, fix_yaw, odo_t, odo_cum):
@@ -318,7 +329,15 @@ class CarpetDriver(Node):
         self.pivot_settle = p('pivot_settle_sec', 0.5)   # within pivot_tol, standing, this long
         self.pivot_lead = p('pivot_lead_sec', 0.3)       # the turn coasts on this long after w = 0
         self.dock_next = None                            # dock on this spot once on the lane
-        self.odom_v, self.odom_w = 0.0, 0.0              # the wheels' speed, turn rate (odometry)
+        self.odom_v, self.odom_w = 0.0, 0.0              # speed (wheels), turn rate (gyro, else wheels)
+        # imu_topic: the fused pose runs on the wheels' distance and the IMU's heading
+        # (GyroOdom); '' = the wheels alone, as before. The calibrations and map -> odom
+        # always go by the wheels' own odometry (wheel_hist).
+        self.imu_topic = p('imu_topic', '')
+        self.imu_yaw = p('imu_yaw', 'orientation')       # orientation (the IMU's filter) or gyro
+        self.gyro = GyroOdom(p('imu_timeout_sec', 0.5)) if self.imu_topic else None
+        self.gyro_stale = True                           # for the log: when it changes
+        self.wheel_hist = collections.deque(maxlen=200)  # (t, (x, y, yaw)) /odom as it came
         self.fix_alpha = p('fix_alpha', 0.5)             # how far each tag fix pulls the pose
         # ... and standing still (the wheels' odometry): the tags in view do not change, so
         # the fixes do not jump; a pivot's end (pivot_settle_sec) then settles on them
@@ -392,6 +411,9 @@ class CarpetDriver(Node):
         self.odom_stamp = None
         self.tf_pub = TransformBroadcaster(self) if self.publish_tf else None
         self.create_subscription(Odometry, p('odom_topic', 'odom'), self.on_odom, 50)
+        if self.gyro is not None:
+            self.create_subscription(Imu, self.imu_topic, self.on_imu, 100)
+            self.get_logger().info(f'waiting for {self.imu_topic}: heading from the wheels until it comes')
         self.create_subscription(PoseWithCovarianceStamped, p('pose_topic', 'carpet_pose'),
                                  self.on_fix, 20)
         self.create_subscription(String, p('command_topic', 'card/command'), self.on_command, 10)
@@ -441,23 +463,43 @@ class CarpetDriver(Node):
 
     @property
     def odom_hist(self):
-        return self.fusion.odom_hist
+        '''The wheels' own odometry: the calibrations measure the wheels.'''
+        return self.wheel_hist
 
     @property
     def T_mo(self):
         return self.fusion.T_mo
 
     def odom_at(self, t):
-        return self.fusion.odom_at(t)
+        '''The wheels' own odometry at time t.'''
+        return hist_at(self.wheel_hist, t)
+
+    def on_imu(self, msg):
+        t = Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
+        yaw = yaw_of(msg.orientation) if self.imu_yaw == 'orientation' else None
+        self.gyro.add_imu(t, yaw, msg.angular_velocity.z)
 
     def on_odom(self, msg):
         q = msg.pose.pose
         t = Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
         self.odom_frame, self.odom_stamp = msg.header.frame_id or 'odom', t
-        self.fusion.add_odom(t, (q.position.x, q.position.y, yaw_of(q.orientation)))
+        wheels = (q.position.x, q.position.y, yaw_of(q.orientation))
+        self.wheel_hist.append((t, wheels))
         tw = msg.twist.twist
         self.odom_v, self.odom_w = tw.linear.x, tw.angular.z
-        still = abs(tw.linear.x) < 0.01 and abs(tw.angular.z) < 0.05
+        if self.gyro is None:
+            self.fusion.add_odom(t, wheels)
+        else:
+            self.fusion.add_odom(t, self.gyro.add_wheels(t, wheels))
+            if self.gyro.stale != self.gyro_stale:
+                self.gyro_stale = self.gyro.stale
+                if self.gyro.stale:                      # (one severity per log call)
+                    self.get_logger().warn(f'{self.imu_topic}: no data: heading from the wheels')
+                else:
+                    self.get_logger().info(f'{self.imu_topic}: heading from the IMU, distance from the wheels')
+            if not self.gyro.stale:
+                self.odom_w = self.gyro.w                # the body's real turn rate
+        still = abs(self.odom_v) < 0.01 and abs(self.odom_w) < 0.05
         self.fusion.alpha = self.fix_alpha_still if still else self.fix_alpha
         if self.T_mo is None and self.start_spot >= 0:
             self.assume_parked()
@@ -488,7 +530,7 @@ class CarpetDriver(Node):
             if self.cal['phase'] in ('spin', 'brake'):
                 q0 = msg.pose.pose
                 self.cal['fixes'].append((t, q0.position.x, q0.position.y, yaw_of(q0.orientation),
-                                          od[2], self.cal['dir']))
+                                          self.odom_at(t)[2], self.cal['dir']))
         elif self.cal is not None and self.cal['kind'] == 'trim' and self.cal['phase'] in ('run', 'brake'):
             q0 = msg.pose.pose                           # the raw tag fix, for the fit
             self.cal['fixes'].append((t, q0.position.x, q0.position.y, yaw_of(q0.orientation)))
@@ -1393,10 +1435,17 @@ class CarpetDriver(Node):
         self.route_pub.publish(m)
 
     def publish_map_odom(self):
+        '''map -> odom: odom is rosrider_node's frame, the wheels' odometry. With the IMU
+        the fusion's correction is to GyroOdom's frame: map -> odom is then the fused
+        pose at the last wheel step composed with the inverse of the wheels' pose there.'''
         if self.tf_pub is None or self.T_mo is None or self.odom_stamp is None:
             return
+        T = self.T_mo
+        if self.gyro is not None and self.wheel_hist and self.fusion.odom_hist:
+            t, wheels = self.wheel_hist[-1]
+            T = compose(compose(self.T_mo, self.fusion.odom_at(t)), inverse(wheels))
         stamp = Time(nanoseconds=int((self.odom_stamp + self.tf_future) * 1e9)).to_msg()
-        self.tf_pub.sendTransform(map_odom_tf(self.T_mo, stamp, self.odom_frame))
+        self.tf_pub.sendTransform(map_odom_tf(T, stamp, self.odom_frame))
 
     def publish_pose(self, pose):
         m = PoseStamped()

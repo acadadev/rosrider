@@ -13,6 +13,10 @@ calibrate_spin. Idle it only localizes. It drives /cmd_vel_stack; twist_mux forw
 /cmd_vel, the joystick on /cmd_vel_joy taking priority. On the robot odom ->
 base_footprint is rosrider_node's (BROADCAST_TF2 in param/duckiebot.yaml).
 
+imu:=true: the pose runs on the wheels' distance and the IMU's heading (imu_topic,
+/imu/data, the FXIMU2 on duckiebot: fximu2_upstart) instead of the wheels alone. Off by
+default: without it everything is as before. See carpet_driver.py.
+
 The robot and gazebo differ in two things, so they are arguments with the robot's
 defaults (the april worlds pass gazebo's):
   fix_alpha    how far each tag fix pulls the fused pose while moving. The robot's fixes
@@ -43,7 +47,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -59,6 +63,8 @@ def generate_launch_description():
         parameters=[{
             'track_file': os.path.join(pkg_rosrider_image, 'floor', 'mat_16x4_track.yaml'),
             'odom_topic': LaunchConfiguration('odom_topic'),
+            'imu_topic': PythonExpression(["'", LaunchConfiguration('imu_topic'), "' if '",
+                                           LaunchConfiguration('imu'), "'.lower() == 'true' else ''"]),
             'cmd_topic': '/cmd_vel_stack',
             'start_spot': 0, 'calibrate_spot': 0,        # the dock (DOCK 0 card), the lane's start
             'speed_v_max': [0.2, 0.3, 0.4],              # m/s: speed_slow / _normal / _fast
@@ -79,6 +85,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('odom_topic', default_value='/odom'),
+        DeclareLaunchArgument('imu', default_value='false',
+                              description='heading from the IMU (imu_topic), distance from the wheels'),
+        DeclareLaunchArgument('imu_topic', default_value='/imu/data'),
         DeclareLaunchArgument('fix_alpha', default_value='0.2',
                               description='pull of each tag fix on the pose; gazebo: 0.5'),
         DeclareLaunchArgument('pivot_w_min', default_value='1.5',

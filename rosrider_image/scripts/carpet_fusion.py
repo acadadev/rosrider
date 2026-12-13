@@ -15,7 +15,13 @@ few seconds for this); the pose is pulled fix_alpha of the way to the fix and T_
 from that. Fixes more than fix_reject_m off are ignored as outliers, unless
 fix_reject_max come in a row (then the robot really is there: taken whole). The first
 fix is taken whole. Between fixes odometry carries the pose; for "now" it is pushed on
-by the commanded velocity for up to 0.2 s past the latest odometry.
+by the robot's speed and turn rate for up to 0.2 s past the latest odometry.
+
+Odometry can be the wheels' own, or GyroOdom's: the wheels' distance laid along the
+IMU's heading. The wheels count turns wrong (BASE_WIDTH, scrub); the gyro does not.
+The heading comes from the change in the IMU's yaw only, so a yaw that is not absolute
+(no magnetometer) does not matter; an absolute one (with mag) would be a separate
+heading correction, like the tag fixes, and is not used here.
 '''
 import collections
 import math
@@ -41,6 +47,94 @@ def inverse(a):
     return (-c * a[0] - s * a[1], s * a[0] - c * a[1], -a[2])
 
 
+def hist_at(hist, t):
+    '''Pose at time t from a history of (t, (x, y, yaw)), interpolated; the oldest or
+    newest outside it; None if empty.'''
+    if not hist:
+        return None
+    if t <= hist[0][0]:
+        return hist[0][1]
+    for (t0, a), (t1, b) in zip(reversed(list(hist)[:-1]), reversed(list(hist)[1:])):
+        if t0 <= t <= t1:
+            f = (t - t0) / max(t1 - t0, 1e-9)
+            return (a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]),
+                    wrap(a[2] + f * wrap(b[2] - a[2])))
+    return hist[-1][1]
+
+
+class GyroOdom:
+    '''Odometry from the wheels' distance and the IMU's heading.
+
+    add_imu at the IMU's rate (50 Hz): its yaw (the filter's orientation, or None to
+    integrate the gyro's rate) and the gyro's turn rate, stamped on the Pi's clock.
+    add_wheels at the wheels' rate (20 Hz): the wheels' odometry pose; returns this
+    odometry's pose at that time. Each wheel step's distance is laid along the heading
+    half way through the step; the heading turns by the IMU's yaw change over the step.
+    The frame starts on the wheels' (same pose at the first step).
+
+    Without IMU data for timeout_sec (none yet, or it stopped) a step turns by the
+    wheels' own yaw change instead: the robot never goes blind. stale says which.'''
+
+    def __init__(self, timeout_sec=0.5, history=200):
+        self.timeout = timeout_sec
+        self.imu = collections.deque(maxlen=history)     # (t, yaw, unwrapped)
+        self.w = 0.0                                      # gyro's turn rate, last
+        self.t_imu = None
+        self.wheel_last = None                            # (t, (x, y, yaw)) last wheel step
+        self.pose_now = None                              # this odometry's pose, last step
+        self.stale = True
+
+    def add_imu(self, t, yaw, w):
+        '''yaw: the IMU's yaw (rad, any offset) or None: integrate w.'''
+        if self.imu and t <= self.imu[-1][0]:
+            return                                        # out of order or repeated
+        if not self.imu:
+            u = yaw if yaw is not None else 0.0
+        elif yaw is None:
+            u = self.imu[-1][1] + 0.5 * (self.w + w) * (t - self.imu[-1][0])
+        else:
+            u = self.imu[-1][1] + wrap(yaw - wrap(self.imu[-1][1]))
+        self.imu.append((t, u))
+        self.w, self.t_imu = w, t
+
+    def yaw_at(self, t):
+        '''The IMU's unwrapped yaw at t; past the newest carried on by its rate (up to
+        timeout_sec); None before the oldest or without fresh data.'''
+        h = self.imu
+        if not h or t < h[0][0] or t - h[-1][0] > self.timeout:
+            return None
+        if t >= h[-1][0]:
+            return h[-1][1] + self.w * (t - h[-1][0])
+        for (t0, a), (t1, b) in zip(reversed(list(h)[:-1]), reversed(list(h)[1:])):
+            if t0 <= t <= t1:
+                return a + (t - t0) / max(t1 - t0, 1e-9) * (b - a)
+        return None
+
+    def fresh(self, now):
+        return self.t_imu is not None and now - self.t_imu <= self.timeout
+
+    def add_wheels(self, t, wheel):
+        if self.wheel_last is None or t <= self.wheel_last[0]:
+            if self.wheel_last is None:
+                self.pose_now = wheel
+            self.wheel_last = (t, wheel)
+            return self.pose_now
+        t0, w0 = self.wheel_last
+        dx, dy = wheel[0] - w0[0], wheel[1] - w0[1]
+        ds = math.hypot(dx, dy)
+        mid = w0[2] + wrap(wheel[2] - w0[2]) / 2         # the wheels' heading, half way
+        if dx * math.cos(mid) + dy * math.sin(mid) < 0:
+            ds = -ds                                     # backwards
+        g0, g1 = self.yaw_at(t0), self.yaw_at(t)
+        self.stale = g0 is None or g1 is None
+        dyaw = wrap(wheel[2] - w0[2]) if self.stale else g1 - g0
+        x, y, yaw = self.pose_now
+        h = yaw + dyaw / 2
+        self.pose_now = (x + ds * math.cos(h), y + ds * math.sin(h), wrap(yaw + dyaw))
+        self.wheel_last = (t, wheel)
+        return self.pose_now
+
+
 class Fusion:
     '''map <- odom correction from tag fixes, odometry in between. Poses are (x, y, yaw).'''
 
@@ -55,17 +149,7 @@ class Fusion:
 
     def odom_at(self, t):
         '''Odometry at time t, interpolated; the oldest or newest outside the history.'''
-        h = self.odom_hist
-        if not h:
-            return None
-        if t <= h[0][0]:
-            return h[0][1]
-        for (t0, a), (t1, b) in zip(reversed(list(h)[:-1]), reversed(list(h)[1:])):
-            if t0 <= t <= t1:
-                f = (t - t0) / max(t1 - t0, 1e-9)
-                return (a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]),
-                        wrap(a[2] + f * wrap(b[2] - a[2])))
-        return h[-1][1]
+        return hist_at(self.odom_hist, t)
 
     def set_pose(self, pose):
         '''Take pose as where the robot is now (e.g. parked, before any tag fix).'''
