@@ -45,9 +45,9 @@ The other middle cells keep their IDs unprinted, ready for more road later
     python3 make_floor.py --corner-fill         # add the 4 inner-corner cells (wider turns)
     python3 make_floor.py --no-dock             # loop only
     python3 make_floor.py --plan                # also floor_NXxNY_plan.pdf: the strip plan
-                                                # for a ROLL_MM roll, as dashed outlines
+                                                # (PRINT_MM wide pieces), as dashed outlines
     python3 make_floor.py --strips              # also floor_NXxNY_A.pdf .. _E.pdf: one PDF
-                                                # per strip piece, to print
+                                                # per strip piece, to print (see strip_plan)
     python3 make_floor.py --track               # also floor_NXxNY_track.yaml: lanes, stop
                                                 # lines, traps, zones in metres (see track())
     python3 make_floor.py --add 10,3 --add 10,4 # extra cells, e.g. a spur into the middle
@@ -86,9 +86,15 @@ BARS = {'stop': [(0.0, STOP_MM)],                                  # 1 bar, 36 m
 # bar colours: one RGB channel full, two at zero (two inks), so a mono camera still sees
 # them dark: red ~30 % grey, blue ~15-20 % grey
 BAR_RGB = {'stop': (1.0, 0.0, 0.0), 'trap': (0.0, 0.0, 1.0)}
-ROLL_MM = 914.0     # plotter roll width, for the strip plan (--plan)
+PAPER_MM = 1000.0   # plotter roll width; the plotter leaves a margin each side, so
+PRINT_MM = 970.0    # every strip piece is this wide: the printed width, centred on the roll
+OVERLAP_MM = 50.0   # A and E reach this far over B and D at each end (B, D blank there)
 STRIP_SLACK_MM = 10.0   # paper beyond the content on each side of a strip piece
-ALIGN_MM = 12.0     # grey line on C, butting up to where E's edge goes when laid over it
+ALIGN_MM = 12.0     # grey alignment marks: width; E's edge butts up to C's line, A's and
+ALIGN_LEN_MM = 60.0     # E's ends up to B's and D's marks (this long)
+TICK_MM = 8.0       # cut ticks: grey, TICK_W_MM wide, from each piece's edge inward, so the
+TICK_W_MM = 1.0     # plotter's white margin can be cut off on the line through them
+TICK_EVERY_MM = 500.0   # most this far apart along an edge
 ALIGN_RGB = (0.5, 0.5, 0.5)
 LABEL_PT = 240      # parking spot number size (points; ~60 mm tall digits)
 ARROW_RGB = (0.75, 0.75, 0.75)   # traffic flow arrows and spot numbers (pale grey)
@@ -513,19 +519,24 @@ def bracket_polys():
 
 
 def strip_plan(fl):
-    """How to print the floor on a ROLL_MM roll: [(name, (x0, y0, x1, y1), (gi, gj))] pieces,
+    """How to print the floor on a PAPER_MM roll: [(name, (x0, y0, x1, y1), (gi, gj))] pieces,
     the box in mm from the top left corner of the page, y down, and a free grid point
-    inside it for the piece's letter. Every piece is exactly ROLL_MM wide, and every cut
-    runs between tag rows / columns, so no tag is ever cut:
+    inside it for the piece's letter. Every piece is exactly PRINT_MM wide (the plotter
+    leaves the rest of the roll as margin), and every edge that shows runs between tag
+    rows / columns, so no tag is ever cut:
       B, D   left and right road, full height: tag columns 0..ROAD and nx-1-ROAD..nx-1
              (the road plus one free column on the inside)
       A      top road between them, rows 0..ROAD (the spur's first row too), its top
-             edge in line with B's and D's
-      E      bottom road between them, rows ny-ROAD..ny-1, reaching up into the free row
+             edge in line with B's and D's; each end OVERLAP_MM over B / D
+      E      bottom road between them, rows ny-ROAD..ny-1, reaching up into the free row;
+             each end OVERLAP_MM over B / D
       C      the middle: the dock's tag columns and a free column each side (logos); what
-             the roll leaves over goes under A and under E equally (fl.plan_under). C is
-             printed blank there; a grey ALIGN_MM line runs across C just outside where
-             E's edge goes (fl.plan_align): lay E over C until its edge meets the line."""
+             the print width leaves over goes under A and under E equally (fl.plan_under).
+    Where a piece lies under another it is printed blank (fl.plan_hidden). Grey ALIGN_MM
+    marks (fl.plan_align) show where the top piece's edge goes: a line across C just
+    outside E's edge, and on B and D a short mark beside each end of A and E, inside the
+    loop. Lay A and E on with their lane dashes continuing B's and D's. Every piece has
+    grey cut ticks on its edges (edge_ticks): cut the white margin off on their line."""
     P, qz = PITCH_MM, TAG_MM / 2 + TAG_MM / 8                    # quiet zone half size
     br = TAG_MM / 2 + BRACKET_GAP_MM + BRACKET_MM                 # corner bracket outer edge
     sl = STRIP_SLACK_MM
@@ -535,19 +546,20 @@ def strip_plan(fl):
         return P / 2 + i * P
 
     y0, y1 = col(0) - br - sl, col(fl.ny - 1) + below             # full height (B, D)
-    xb = col(0) - br - sl + ROLL_MM                               # B's inner edge
-    xd = col(fl.nx - 1) + br + sl - ROLL_MM                       # D's inner edge
-    if not (col(ROAD) + qz < xb < col(ROAD + 1) - qz):
-        raise SystemExit('B / D: the roll edge would cut a tag')
-    cut1 = y0 + ROLL_MM                                           # A / C, A's top = B's top
+    xb = col(0) - br - sl + PRINT_MM                              # B's inner edge (under A, E)
+    xd = col(fl.nx - 1) + br + sl - PRINT_MM                      # D's inner edge
+    xa, xe = xb - OVERLAP_MM, xd + OVERLAP_MM                     # A's and E's ends
+    if not (col(ROAD) + qz + LINE_GAP_MM < xa and xb < col(ROAD + 1) - qz):
+        raise SystemExit('B / D: an end of A or E would cut a tag')
+    cut1 = y0 + PRINT_MM                                          # A / C, A's top = B's top
     if not (col(ROAD) + qz < cut1 < col(ROAD + 1) - qz):
         raise SystemExit('A / C: the cut would go through a tag')
     e_bot = y1
-    e_top = e_bot - ROLL_MM
+    e_top = e_bot - PRINT_MM
     mid = [j for i, j in fl.cells if not fl.is_ring(i, j) and j > ROAD]
     if mid and col(max(mid)) + below > e_top:
         raise SystemExit('C: the middle tags do not fit above E')
-    spare = ROLL_MM - (e_top - cut1)                              # C beyond what shows
+    spare = PRINT_MM - (e_top - cut1)                             # C beyond what shows
     if spare < 2 * ALIGN_MM:
         raise SystemExit('C does not reach under A and E')
     c_top, c_bot = cut1 - spare / 2, e_top + spare / 2
@@ -559,16 +571,23 @@ def strip_plan(fl):
     # the dock's tag columns and one free column each side (for the logos)
     cx0, cx1 = (col(min(inner) - 1) - qz - sl, col(max(inner) + 1) + qz + sl) if inner else (xb, xd)
     ca = ((min(inner) + max(inner)) / 2 + 0.5 if inner else fl.nx // 2 + 0.5, ROAD + 1.5)
-    pieces = [('A top', (xb, y0, xd, cut1), (fl.nx // 2, 1.5)),
+    pieces = [('A top', (xa, y0, xe, cut1), (fl.nx // 2, 1.5)),
               ('B left', (col(0) - br - sl, y0, xb, y1), (0.5, ROAD + 1.5)),
               ('C middle', (cx0, c_top, cx1, c_bot), ca),
               ('D right', (xd, y0, col(fl.nx - 1) + br + sl, y1), (fl.nx - 1.5, ROAD + 1.5)),
-              ('E bottom', (xb, e_top, xd, e_bot), (ROAD + 1.5, fl.ny - ROAD - 0.5))]
+              ('E bottom', (xa, e_top, xe, e_bot), (ROAD + 1.5, fl.ny - ROAD - 0.5))]
     for name, (a, b, c, d), _ in pieces:
-        if abs(min(c - a, d - b) - ROLL_MM) > 0.01:
-            raise SystemExit(f'strip piece {name} is not {ROLL_MM:.0f} mm wide')
-    fl.plan_hidden = [(cx0, c_top, cx1, cut1), (cx0, e_top, cx1, c_bot)]   # C under A, E
-    fl.plan_align = [(cx0, e_top - ALIGN_MM, cx1, e_top)]                  # visible, on C
+        if abs(min(c - a, d - b) - PRINT_MM) > 0.01:
+            raise SystemExit(f'strip piece {name} is not {PRINT_MM:.0f} mm wide')
+    if e_top - cut1 < 2 * ALIGN_LEN_MM:
+        raise SystemExit('B / D: no room for the alignment marks between A and E')
+    L = ALIGN_LEN_MM
+    fl.plan_hidden = {'C': [(cx0, c_top, cx1, cut1), (cx0, e_top, cx1, c_bot)],   # under A, E
+                      'B': [(xa, y0, xb, cut1), (xa, e_top, xb, y1)],
+                      'D': [(xd, y0, xe, cut1), (xd, e_top, xe, y1)]}
+    fl.plan_align = {'C': [(cx0, e_top - ALIGN_MM, cx1, e_top)],                  # visible
+                     'B': [(xa - ALIGN_MM, cut1, xa, cut1 + L), (xa - ALIGN_MM, e_top - L, xa, e_top)],
+                     'D': [(xe, cut1, xe + ALIGN_MM, cut1 + L), (xe, e_top - L, xe + ALIGN_MM, e_top)]}
     if mid and col(max(mid)) + qz > e_top - ALIGN_MM:
         raise SystemExit('C: no room for the alignment line above E')
     return pieces
@@ -756,7 +775,7 @@ def logo_lockup(shapes, text):
 
 def cut_masks(fl):
     """White boxes (page mm, y down) over the few mm between a strip cut and the nearest
-    tag's white mask on the B / D side of their inner cuts and on the A side of the A / C
+    tag's white mask on the B / D side of A's and E's ends and on the A side of the A / C
     cut, so a lane line crossing the cut leaves no stub on the narrow side: it starts at
     the paper edge of the other piece instead."""
     try:
@@ -768,9 +787,9 @@ def cut_masks(fl):
     def col(i):
         return PITCH_MM / 2 + i * PITCH_MM
 
-    (_, y0, xb, y1), (xd, _, _, _), (_, _, _, cut1) = pieces['B'], pieces['D'], pieces['A']
-    out = [(col(ROAD) + mh, y0, xb, y1), (xd, y0, col(fl.nx - 1 - ROAD) - mh, y1),
-           (xb, col(ROAD) + mh, xd, cut1)]
+    (_, y0, _, y1), (xa, _, xe, cut1) = pieces['B'], pieces['A']
+    out = [(col(ROAD) + mh, y0, xa, y1), (xe, y0, col(fl.nx - 1 - ROAD) - mh, y1),
+           (xa, col(ROAD) + mh, xe, cut1)]
     return [(a, b, c, d) for a, b, c, d in out if a < c and b < d]
 
 
@@ -851,7 +870,7 @@ def write_pdf(path, fl, plan=None, view=None, extra=()):
                                    ls=(0, (6, 4)), zorder=4))
             ax.text(*page_xy(*at), name[0], fontsize=300, color=(1, 0, 1), ha='center',
                     va='center', fontweight='bold', zorder=4)
-        extra = list(extra) + [(box, ALIGN_RGB) for box in fl.plan_align]
+        extra = list(extra) + [(box, ALIGN_RGB) for boxes in fl.plan_align.values() for box in boxes]
     for (a, b, c, d), rgb in extra:
         ax.add_patch(Rectangle((a, h - d), c - a, d - b, fc=rgb, ec='none', lw=0, zorder=5))
 
@@ -860,15 +879,38 @@ def write_pdf(path, fl, plan=None, view=None, extra=()):
     plt.close(fig)
 
 
+def edge_ticks(fl, box):
+    """Grey cut ticks (page mm, y down) on the four edges of a strip piece: TICK_MM long from
+    the edge inward, near each corner and at most TICK_EVERY_MM apart, none on a tag's mask."""
+    x0, y0, x1, y1 = box
+    half = (TAG_MM + 2 * TAG_MM / 8 + 2 * LINE_GAP_MM) / 2
+    masks = [(PITCH_MM / 2 + i * PITCH_MM, PITCH_MM / 2 + j * PITCH_MM) for i, j in fl.cells]
+    out = []
+
+    def along(a, b):
+        n = max(1, int(np.ceil((b - a - 60) / TICK_EVERY_MM)))
+        return np.linspace(a + 30, b - 30, n + 1)
+
+    for x in along(x0, x1):
+        out += [(x - TICK_W_MM / 2, y0, x + TICK_W_MM / 2, y0 + TICK_MM),
+                (x - TICK_W_MM / 2, y1 - TICK_MM, x + TICK_W_MM / 2, y1)]
+    for y in along(y0, y1):
+        out += [(x0, y - TICK_W_MM / 2, x0 + TICK_MM, y + TICK_W_MM / 2),
+                (x1 - TICK_MM, y - TICK_W_MM / 2, x1, y + TICK_W_MM / 2)]
+    return [t for t in out if not any(t[0] < cx + half and t[2] > cx - half and
+                                      t[1] < cy + half and t[3] > cy - half for cx, cy in masks)]
+
+
 def write_strips(base, fl):
-    """One PDF per strip piece, at its size: base_A.pdf .. base_E.pdf. C is blank where A
-    and E go over it, and carries the grey alignment line for E's edge."""
+    """One PDF per strip piece, at its size (PRINT_MM wide): base_A.pdf .. base_E.pdf. Each
+    is blank where another piece lies over it, carries the grey alignment marks for the
+    piece laid over it, and has cut ticks on its edges."""
     out = []
     for name, box, _ in strip_plan(fl):
-        extra = []
-        if name[0] == 'C':
-            extra = [(b, (1.0, 1.0, 1.0)) for b in fl.plan_hidden] + \
-                    [(b, ALIGN_RGB) for b in fl.plan_align]
+        k = name[0]
+        extra = [(b, (1.0, 1.0, 1.0)) for b in fl.plan_hidden.get(k, [])] + \
+                [(b, ALIGN_RGB) for b in fl.plan_align.get(k, [])] + \
+                [(b, ALIGN_RGB) for b in edge_ticks(fl, box)]
         path = f'{base}_{name[0]}.pdf'
         write_pdf(path, fl, view=box, extra=extra)
         out.append((name, box, path))
@@ -1014,7 +1056,7 @@ def main():
     ap.add_argument('--corner-fill', action='store_true', help='add the 4 inner-corner cells')
     ap.add_argument('--no-dock', action='store_true', help='plain loop: no junction, spur or dock')
     ap.add_argument('--plan', action='store_true',
-                    help=f'also write the strip plan for a {ROLL_MM:.0f} mm roll (_plan.pdf)')
+                    help=f'also write the strip plan for a {PAPER_MM:.0f} mm roll (_plan.pdf)')
     ap.add_argument('--track', nargs='?', const='', metavar='YAML',
                     help='also write the road for programs: lanes and zones in metres '
                          '(default floor_NXxNY_track.yaml)')
@@ -1048,10 +1090,11 @@ def main():
         roll = 0.0
         for name, (a, b, c, d), _ in pieces:
             long, short = max(c - a, d - b), min(c - a, d - b)
-            roll += short if long <= ROLL_MM else long        # long side across the roll if it fits
+            roll += short if long <= PRINT_MM else long       # long side across the roll if it fits
             print(f'  {name:9s} {(c - a) / 1000:.3f} x {(d - b) / 1000:.3f} m')
-        print(f'strip plan, {roll / 1000:.2f} m of {ROLL_MM:.0f} mm roll, C goes '
-              f'{fl.plan_under[0]:.0f} mm under A and {fl.plan_under[1]:.0f} mm under E -> {plan}')
+        print(f'strip plan, {roll / 1000:.2f} m of {PAPER_MM:.0f} mm roll ({PRINT_MM:.0f} mm printed), '
+              f'C goes {fl.plan_under[0]:.0f} mm under A and {fl.plan_under[1]:.0f} mm under E, '
+              f'A and E {OVERLAP_MM:.0f} mm over B and D -> {plan}')
     if args.strips:
         for name, (a, b, c, d), path in write_strips(pdf[:-4], fl):
             print(f'  {name:9s} {(c - a) / 1000:.3f} x {(d - b) / 1000:.3f} m -> {path}')
