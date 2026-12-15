@@ -88,10 +88,10 @@ BARS = {'stop': [(0.0, STOP_MM)],                                  # 1 bar, 36 m
 BAR_RGB = {'stop': (1.0, 0.0, 0.0), 'trap': (0.0, 0.0, 1.0)}
 PAPER_MM = 1000.0   # plotter roll width; the plotter leaves a margin each side, so
 PRINT_MM = 970.0    # every strip piece is this wide: the printed width, centred on the roll
-OVERLAP_MM = 50.0   # A and E reach this far over B and D at each end (B, D blank there)
+OVERLAP_MM = 50.0   # A and E reach this far under B and D at each end (A, E blank there)
 STRIP_SLACK_MM = 10.0   # paper beyond the content on each side of a strip piece
-ALIGN_MM = 12.0     # grey alignment marks: width; E's edge butts up to C's line, A's and
-ALIGN_LEN_MM = 60.0     # E's ends up to B's and D's marks (this long)
+ALIGN_MM = 12.0     # grey alignment marks: width; E's edge butts up to C's line, B's and
+ALIGN_LEN_MM = 60.0     # D's inner edges up to A's and E's marks (this long)
 TICK_MM = 8.0       # cut ticks: grey, TICK_W_MM wide, from each piece's edge inward, so the
 TICK_W_MM = 1.0     # plotter's white margin can be cut off on the line through them
 TICK_EVERY_MM = 500.0   # most this far apart along an edge
@@ -284,8 +284,10 @@ class Floor:
         v(nx - 1.5, mid_j, -1)                # right road, outer lane, northbound
         if self.dock:
             c = self.dock_c
-            y = self.dock_j - 0.32            # just above the dock's first row, below the
-            v(c - 0.5, y, +1)                 # A / C strip cut; spur entry lane, southbound
+            br = TAG_MM / 2 + BRACKET_GAP_MM + BRACKET_MM + STRIP_SLACK_MM
+            j_cut = (PRINT_MM - br) / PITCH_MM    # the A / C strip cut (strip_plan's cut1)
+            y = j_cut + 15.0 / PITCH_MM + L       # all on C, 15 mm below the cut, between the
+            v(c - 0.5, y, +1)                 # dock's first tags; spur entry lane, southbound
             v(c + 0.5, y, -1)                 # spur exit lane, northbound
         return out
 
@@ -527,15 +529,15 @@ def strip_plan(fl):
       B, D   left and right road, full height: tag columns 0..ROAD and nx-1-ROAD..nx-1
              (the road plus one free column on the inside)
       A      top road between them, rows 0..ROAD (the spur's first row too), its top
-             edge in line with B's and D's; each end OVERLAP_MM over B / D
+             edge in line with B's and D's; each end OVERLAP_MM under B / D
       E      bottom road between them, rows ny-ROAD..ny-1, reaching up into the free row;
-             each end OVERLAP_MM over B / D
+             each end OVERLAP_MM under B / D
       C      the middle: the dock's tag columns and a free column each side (logos); what
              the print width leaves over goes under A and under E equally (fl.plan_under).
     Where a piece lies under another it is printed blank (fl.plan_hidden). Grey ALIGN_MM
     marks (fl.plan_align) show where the top piece's edge goes: a line across C just
-    outside E's edge, and on B and D a short mark beside each end of A and E, inside the
-    loop. Lay A and E on with their lane dashes continuing B's and D's. Every piece has
+    outside E's edge, and on A and E a short mark inside the loop beside where B's and
+    D's inner edges go. Lay B and D on with their lane dashes continuing A's and E's. Every piece has
     grey cut ticks on its edges (edge_ticks): cut the white margin off on their line."""
     P, qz = PITCH_MM, TAG_MM / 2 + TAG_MM / 8                    # quiet zone half size
     br = TAG_MM / 2 + BRACKET_GAP_MM + BRACKET_MM                 # corner bracket outer edge
@@ -546,11 +548,11 @@ def strip_plan(fl):
         return P / 2 + i * P
 
     y0, y1 = col(0) - br - sl, col(fl.ny - 1) + below             # full height (B, D)
-    xb = col(0) - br - sl + PRINT_MM                              # B's inner edge (under A, E)
+    xb = col(0) - br - sl + PRINT_MM                              # B's inner edge (over A, E)
     xd = col(fl.nx - 1) + br + sl - PRINT_MM                      # D's inner edge
-    xa, xe = xb - OVERLAP_MM, xd + OVERLAP_MM                     # A's and E's ends
-    if not (col(ROAD) + qz + LINE_GAP_MM < xa and xb < col(ROAD + 1) - qz):
-        raise SystemExit('B / D: an end of A or E would cut a tag')
+    xa, xe = xb - OVERLAP_MM, xd + OVERLAP_MM                     # A's and E's ends (under B, D)
+    if not (col(ROAD) + qz < xb < col(ROAD + 1) - qz - LINE_GAP_MM):
+        raise SystemExit('B / D: an inner edge would cut a tag')
     cut1 = y0 + PRINT_MM                                          # A / C, A's top = B's top
     if not (col(ROAD) + qz < cut1 < col(ROAD + 1) - qz):
         raise SystemExit('A / C: the cut would go through a tag')
@@ -583,11 +585,11 @@ def strip_plan(fl):
         raise SystemExit('B / D: no room for the alignment marks between A and E')
     L = ALIGN_LEN_MM
     fl.plan_hidden = {'C': [(cx0, c_top, cx1, cut1), (cx0, e_top, cx1, c_bot)],   # under A, E
-                      'B': [(xa, y0, xb, cut1), (xa, e_top, xb, y1)],
-                      'D': [(xd, y0, xe, cut1), (xd, e_top, xe, y1)]}
+                      'A': [(xa, y0, xb, cut1), (xd, y0, xe, cut1)],              # under B, D
+                      'E': [(xa, e_top, xb, y1), (xd, e_top, xe, y1)]}
     fl.plan_align = {'C': [(cx0, e_top - ALIGN_MM, cx1, e_top)],                  # visible
-                     'B': [(xa - ALIGN_MM, cut1, xa, cut1 + L), (xa - ALIGN_MM, e_top - L, xa, e_top)],
-                     'D': [(xe, cut1, xe + ALIGN_MM, cut1 + L), (xe, e_top - L, xe + ALIGN_MM, e_top)]}
+                     'A': [(xb, cut1 - L, xb + ALIGN_MM, cut1), (xd - ALIGN_MM, cut1 - L, xd, cut1)],
+                     'E': [(xb, e_top, xb + ALIGN_MM, e_top + L), (xd - ALIGN_MM, e_top, xd, e_top + L)]}
     if mid and col(max(mid)) + qz > e_top - ALIGN_MM:
         raise SystemExit('C: no room for the alignment line above E')
     return pieces
@@ -774,10 +776,10 @@ def logo_lockup(shapes, text):
 
 
 def cut_masks(fl):
-    """White boxes (page mm, y down) over the few mm between a strip cut and the nearest
-    tag's white mask on the B / D side of A's and E's ends and on the A side of the A / C
-    cut, so a lane line crossing the cut leaves no stub on the narrow side: it starts at
-    the paper edge of the other piece instead."""
+    """White boxes (page mm, y down) over the few mm between the A / C cut and the nearest
+    tag's white mask on the A side, so a lane line crossing the cut leaves no stub on the
+    narrow side: it starts at the paper edge of C instead. (B's and D's inner edges leave
+    a long enough piece of line on both sides.)"""
     try:
         pieces = {name[0]: box for name, box, _ in strip_plan(fl)}
     except SystemExit:                  # grid sizes the plan does not cover: no cuts
@@ -787,9 +789,8 @@ def cut_masks(fl):
     def col(i):
         return PITCH_MM / 2 + i * PITCH_MM
 
-    (_, y0, _, y1), (xa, _, xe, cut1) = pieces['B'], pieces['A']
-    out = [(col(ROAD) + mh, y0, xa, y1), (xe, y0, col(fl.nx - 1 - ROAD) - mh, y1),
-           (xa, col(ROAD) + mh, xe, cut1)]
+    xa, _, xe, cut1 = pieces['A']
+    out = [(xa, col(ROAD) + mh, xe, cut1)]
     return [(a, b, c, d) for a, b, c, d in out if a < c and b < d]
 
 
@@ -1094,7 +1095,7 @@ def main():
             print(f'  {name:9s} {(c - a) / 1000:.3f} x {(d - b) / 1000:.3f} m')
         print(f'strip plan, {roll / 1000:.2f} m of {PAPER_MM:.0f} mm roll ({PRINT_MM:.0f} mm printed), '
               f'C goes {fl.plan_under[0]:.0f} mm under A and {fl.plan_under[1]:.0f} mm under E, '
-              f'A and E {OVERLAP_MM:.0f} mm over B and D -> {plan}')
+              f'A and E {OVERLAP_MM:.0f} mm under B and D -> {plan}')
     if args.strips:
         for name, (a, b, c, d), path in write_strips(pdf[:-4], fl):
             print(f'  {name:9s} {(c - a) / 1000:.3f} x {(d - b) / 1000:.3f} m -> {path}')
