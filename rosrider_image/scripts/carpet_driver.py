@@ -49,8 +49,15 @@ kappa is the track's curvature averaged over ff_avg_sec of travel round that poi
 line meets an arc with a step in curvature (the mat's corners: 0 -> 8 1/m), and taken at
 one point the step goes into w whole, the robot turning in jerks; averaged it is a ramp
 of ff_avg_sec. 0 = one point.
-Speed: the speed preset's v_max all the way round, curves included (no slowing for them),
-braking at linear_decel only ahead of stop lines and path ends. Turns on the spot: P on yaw,
+Speed: the speed preset's v_max, but never more than the wheels can drive: in a curve of
+curvature k the outer wheel runs at v (1 + |k| b / 2) (b = wheel_base_m), and it must stay
+under wheel_speed_max (the board's MAX_RPM, less a margin) with corner_headroom of extra
+turn left for the feedback. So the driver brakes at linear_decel ahead of curves too
+(looking corner_lookahead_m ahead), takes them at that speed in one smooth arc, and speeds
+up after (the carpet's r 0.125 m corners: about 0.29 m/s). And every command (v, w) that
+would still put a wheel over wheel_speed_max is scaled down whole, keeping its curvature,
+rather than the board clipping one wheel and bending the path. Braking at linear_decel
+also ahead of stop lines and path ends. Turns on the spot: P on yaw,
 at least pivot_w_min, steered on the heading pivot_lead_sec ahead (the turn coasts on
 after w = 0), then standing within pivot_tol for pivot_settle_sec while the tag fixes
 pull the pose in (fix_alpha_still), turning again if they pull it out.
@@ -346,6 +353,10 @@ class CarpetDriver(Node):
         self.decel = p('linear_decel', 0.5)
         self.w_max = p('w_max', 3.0)                     # driving: the mat's r 0.125 m turns at 0.3 m/s take 2.4
         self.pivot_w_max = p('pivot_w_max', 1.5)         # turning on the spot
+        self.wheel_v_max = p('wheel_speed_max', 0.45)    # m/s; duckiebot's MAX_RPM 140 = 0.50
+        self.wheel_b = p('wheel_base_m', 0.111)          # the wheels' spacing (BASE_WIDTH)
+        self.corner_headroom = p('corner_headroom', 0.2)  # curves: this much more turn kept for feedback
+        self.corner_look = p('corner_lookahead_m', 0.4)  # curves this far ahead slow us down
         self.k_heading = p('k_heading', 6.0)
         self.k_lateral = p('k_lateral', 25.0)
         self.ff_preview = p('ff_preview_sec', 0.3)
@@ -1365,6 +1376,7 @@ class CarpetDriver(Node):
             if v_des < 0.05:
                 self.get_logger().info(f'keeping the gap to {gap[0]} ({gap[1]:.2f} m ahead)',
                                        throttle_duration_sec=3.0)
+        v_des = min(v_des, self.curve_speed(path, path.s[i]))
         dv = v_des - v_cmd
         v = v_cmd + max(min(dv, self.accel * dt), -1.5 * self.decel * dt)
         v = max(v, 0.0)
@@ -1378,13 +1390,30 @@ class CarpetDriver(Node):
         w = v * (kappa - self.k_heading * e_head - self.k_lateral * e_lat)
         if v < 0.03:                                     # starting off: hold the heading
             w = -2.0 * e_head
-        self.send(v, max(min(w, self.w_max), -self.w_max))
+        w = max(min(w, self.w_max), -self.w_max)
+        over = (abs(v) + abs(w) * self.wheel_b / 2) / self.wheel_v_max
+        if over > 1.0:                                   # a wheel past its top speed: scale (v, w)
+            v, w = v / over, w / over                    # whole, the same curve, slower
+        self.send(v, w)
+
+    def curve_speed(self, path, s):
+        '''The fastest v now that lets the outer wheel stay under wheel_speed_max in every
+        curve up to corner_lookahead_m ahead, braking at linear_decel to reach it.'''
+        best, d, step = float('inf'), 0.0, 0.02
+        g = (1.0 + self.corner_headroom) * self.wheel_b / 2
+        while d <= self.corner_look:
+            k = abs(path.k_mean(s + d, 0.04))
+            vc = self.wheel_v_max / (1.0 + k * g)
+            best = min(best, math.sqrt(vc * vc + 2 * self.decel * d))
+            d += step
+        return best
 
     LIVE = {'k_lateral': 'k_lateral', 'k_heading': 'k_heading', 'ff_preview_sec': 'ff_preview',
             'ff_avg_sec': 'ff_avg',
             'fix_alpha': 'fix_alpha', 'fix_alpha_still': 'fix_alpha_still',
             'pivot_w_min': 'pivot_w_min', 'pivot_lead_sec': 'pivot_lead',
-            'pivot_settle_sec': 'pivot_settle', 'pivot_kp': 'pivot_kp'}
+            'pivot_settle_sec': 'pivot_settle', 'pivot_kp': 'pivot_kp',
+            'wheel_speed_max': 'wheel_v_max', 'corner_headroom': 'corner_headroom'}
 
     def on_set_params(self, params):
         '''The gains above take effect at once (the next tick); others need a restart.'''
