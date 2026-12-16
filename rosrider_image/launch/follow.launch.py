@@ -24,8 +24,8 @@ def generate_launch_description():
             'cube_size': 0.06,                  # m: its side (to set when it is made)
             'cube_stop_dist': 0.15,             # m: from the cube's centre
             # real tag sizes (black square, m): apriltag_ros takes every tag for detector_tag_size
-            # (apriltag.yaml, the carpet's 0.12); follow scales these cards' positions to theirs
-            'detector_tag_size': 0.12,
+            # (apriltag.yaml, 0.10, the carpet's); follow scales these cards' positions to theirs
+            'detector_tag_size': 0.10,
             'tag_size_ids': [550, 551, 560, 561, 562, 563, 564, 565],
             'tag_sizes': [0.16, 0.16, 0.045, 0.045, 0.045, 0.045, 0.045, 0.045],   # cube: to set
             # turning

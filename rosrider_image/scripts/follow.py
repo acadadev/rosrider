@@ -10,7 +10,7 @@ follow.py - follow a card (AprilTag): turn towards it, or come to it and keep a 
                the face's normal, faces seen in the same frame are averaged.
   If a card to come to and a card to turn to are both in view, the one to come to wins.
 
-Card sizes: apriltag_ros takes every tag for detector_tag_size (apriltag.yaml size, 0.12 m:
+Card sizes: apriltag_ros takes every tag for detector_tag_size (apriltag.yaml size, 0.10 m:
 the carpet's). A tag's computed position scales with the size it is taken for, its
 direction does not, so each card's position is scaled by its real size / detector_tag_size:
 tag_size_ids / tag_sizes (m) list the cards printed at another size. Big cards are seen
@@ -183,7 +183,7 @@ class Follow(Node):
             raise ValueError(f'a card ID is listed twice in follow_ids, approach_ids, cube_ids: {ids}')
         # sizes: apriltag_ros takes every tag for detector_tag_size; the cards printed at
         # another size are listed here
-        self.detector_size = p('detector_tag_size', 0.12)
+        self.detector_size = p('detector_tag_size', 0.10)
         size_ids = [int(i) for i in p('tag_size_ids', [-1])]
         sizes = [float(v) for v in p('tag_sizes', [0.0])]
         if len(size_ids) != len(sizes):

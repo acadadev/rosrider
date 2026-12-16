@@ -19,7 +19,7 @@ Still to come in this deck (ADMIN, 525+): POWEROFF, RESTART THE SERVICES.
     python3 make_cards.py [size_mm]       black square 160 (default) or 120 mm;
                                           writes cards_16cm.pdf / cards_12cm.pdf next to this script
 
-The command cards work at any size. The robot takes every tag for 120 mm (param/apriltag.yaml):
+The command cards work at any size. The robot takes every tag for 100 mm (param/apriltag.yaml):
 follow corrects the follow cards' distance by their real size (follow.launch.py tag_size_ids /
 tag_sizes), so a follow card printed at another size must be listed there.
 
