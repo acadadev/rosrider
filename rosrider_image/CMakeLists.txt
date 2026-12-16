@@ -28,6 +28,12 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# runs on the viewing machine: the track's zones as RViz markers
+install(PROGRAMS
+  scripts/track_markers.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # the floors' localization and loop: carpet_driver imports carpet_fusion from its own directory
 # (and these, nod too, events_executor)
 install(PROGRAMS
