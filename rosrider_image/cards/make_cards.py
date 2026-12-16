@@ -5,16 +5,17 @@ make_cards.py - print sheet of the duckiebot's AprilTag cards (tag36h11, 160 mm 
 One card per A4 page: the command cards, the two follow cards and the ADMIN cards
 (program change, calibration). The IDs and words must match card_commander.launch.py
 (card_ids / card_commands) and follow.launch.py (follow_ids / approach_ids).
-Card IDs are 500+ (tag36h11 has 0..586): 500-502 start/stop/estop, 510-512 speed,
+Card IDs are 500+ (tag36h11 has 0..586): 500-502 start/stop/estop, 503 reverse, 510-512 speed,
 520+ ADMIN, 530-538 dock_0 .. dock_8, 550+ follow cards (550 turns only, 551 comes to the card; 560-565 are the faces of
 the follow program's small cube, not printed here). Lower IDs are for the carpet and navigation.
 
-524 REBOOT reboots the robot (it was CALIBRATE OPTICAL: the printed card does the same).
+524 REBOOT reboots the robot (it was CALIBRATE OPTICAL: the printed card does the same),
+525 POWEROFF powers it off. REVERSE turns the robot round onto the other lane (while it drives).
 585-586 are the top of the family: WING ATTACK PLAN R puts the robot in radio silence (Wi-Fi
 off, the program runs on), its code OPA111 brings the radio back (program_switcher.py).
 Every card works the moment it is seen (the ADMIN cards are kept in a folder): stop and estop
 faster still, on a single frame (card_commander.launch.py).
-Still to come in this deck (ADMIN, 525+): POWEROFF, RESTART THE SERVICES.
+Still to come in this deck (ADMIN, 526+): RESTART THE SERVICES.
 
     python3 make_cards.py [size_mm]       black square 160 (default) or 120 mm;
                                           writes cards_16cm.pdf / cards_12cm.pdf next to this script
@@ -46,6 +47,7 @@ CARDS = [
     (500, 'START',             'START THE PROGRAM',                 'ANY PROGRAM',      False),
     (501, 'STOP',              'SLOW DOWN AND STOP',                'ANY PROGRAM',      False),
     (502, 'ESTOP',             'EMERGENCY STOP, AT ONCE',           'ANY PROGRAM',      False),
+    (503, 'REVERSE',           'TURN ROUND, DRIVE THE OTHER LANE',  'LOOP PROGRAM',     False),
     (510, 'SPEED SLOW',        'SLOW SPEED',                        'ANY PROGRAM',      False),
     (511, 'SPEED NORMAL',      'NORMAL SPEED',                      'ANY PROGRAM',      False),
     (512, 'SPEED FAST',        'FAST SPEED',                        'ANY PROGRAM',      False),
@@ -57,6 +59,7 @@ CARDS = [
     (522, 'CALIBRATE TRIM',    'STRAIGHT RUNS FROM THE DOCK',       'LOOP PROGRAM',     True),
     (523, 'CALIBRATE SPIN',    'FULL TURNS AT THE DOCK',            'LOOP PROGRAM',     True),
     (524, 'REBOOT',            'THE ROBOT STOPS, THEN REBOOTS',    'ANY PROGRAM',      True),
+    (525, 'POWEROFF',          'THE ROBOT STOPS, THEN POWERS OFF', 'ANY PROGRAM',      True),
     (585, 'WING ATTACK PLAN R', 'RADIO SILENCE: PROGRAM RUNS ON',  'SPECIAL', True),
     (586, 'OPA111',            'RECALL CODE: RADIO BACK ON',        'SPECIAL', True),
 ]
