@@ -38,10 +38,10 @@ defaults (the april worlds pass gazebo's):
                pivot_w_min turns more than that in a step), and its fixes jump
                a degree or two standing still: 6.0. Gazebo: 1.5.
   k_lateral, k_heading  the steering's feedback on the lane (1/m^2 and 1/m, times v):
-               25 and 6, tuned in gazebo. To try on the robot, which swings 2-3 cm.
+               48 and 16 on the robot, on the carpet (25 and 6 were gazebo's first tune).
 
 Arguments: use_sim_time (false), odom_topic (/odom), fix_alpha (0.2), pivot_w_min (1.5),
-pivot_lead_sec (0.0), pivot_tol_deg (6.0), k_lateral (25.0), k_heading (6.0).
+pivot_lead_sec (0.0), pivot_tol_deg (6.0), k_lateral (48.0), k_heading (16.0).
 
   ros2 topic pub --once /card/command std_msgs/msg/String "{data: start}"
 '''
@@ -111,9 +111,9 @@ def generate_launch_description():
                               description='a pivot coasts on this long after w = 0; gazebo: 0.3'),
         DeclareLaunchArgument('pivot_tol_deg', default_value='6.0',
                               description='a pivot is done within this many degrees; gazebo: 1.5'),
-        DeclareLaunchArgument('k_lateral', default_value='25.0',
+        DeclareLaunchArgument('k_lateral', default_value='48.0',
                               description='steering feedback on the lateral error'),
-        DeclareLaunchArgument('k_heading', default_value='6.0',
+        DeclareLaunchArgument('k_heading', default_value='16.0',
                               description='steering feedback on the heading error'),
         carpet_driver,
     ])
