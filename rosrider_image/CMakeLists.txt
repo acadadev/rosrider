@@ -35,7 +35,7 @@ install(PROGRAMS
 )
 
 # the floors' localization and loop: carpet_driver imports carpet_fusion from its own directory
-# (and these, nod too, events_executor)
+# (and these, events_executor)
 install(PROGRAMS
   scripts/carpet_localization.py
   scripts/carpet_fusion.py
@@ -56,7 +56,6 @@ install(PROGRAMS
 
 install(PROGRAMS
   scripts/program_switcher.py
-  scripts/nod.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

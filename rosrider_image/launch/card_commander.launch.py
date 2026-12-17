@@ -52,21 +52,4 @@ def generate_launch_description():
         emulate_tty=True,
     )
 
-    # the robot nods when it takes a card while standing (no lamp to show it): cmd_vel_nod,
-    # a twist_mux input above the programs, below the joystick
-    nod = Node(
-        package='rosrider_image',
-        executable='nod.py',
-        name='nod',
-        parameters=[{
-            'command_topic': '/card/command',
-            'quiet_words': ['stop', 'estop'],
-            'nod_w': 2.5,
-            'nod_sec': 0.12,
-            'use_sim_time': False,
-        }],
-        output='screen',
-        emulate_tty=True,
-    )
-
-    return LaunchDescription([card_commander, program_switcher, nod])
+    return LaunchDescription([card_commander, program_switcher])

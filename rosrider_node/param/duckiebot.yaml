@@ -12,7 +12,7 @@
     GEAR_RATIO: 45.0
     ENCODER_PPR: 12
     WHEEL_DIA: 0.0685
-    BASE_WIDTH: 0.111
+    BASE_WIDTH: 0.1124   # calibrate_spin on the carpet 2026-12-17: 0.1123 ccw, 0.1124 cw
     MAX_RPM: 140.0
     # PID config
     UPPER_LIMIT: 240
