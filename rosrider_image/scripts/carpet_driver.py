@@ -69,7 +69,9 @@ Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
                           that way at calibrate_speed with w = 0 (open loop): up the spur
                           to the top road on the carpet, along the top lane on the mat,
                           each fitted (curvature, heading, odometry vs tags); back to the
-                          spot after each. Then it sets the trim on the board: rosrider_node's
+                          spot after each. A run stops early if, braking from there, it
+                          would come within calibrate_edge_margin_m of the floor's edge.
+                          Then it sets the trim on the board: rosrider_node's
                           TRIM_CONSTANT += the runs' mean trim change, at most trim_max_step
                           (+ curves right: the firmware takes the left wheel's target
                           x (1 + trim), the right's x (1 - trim); rosrider_doc says the
@@ -397,6 +399,7 @@ class CarpetDriver(Node):
         self.cal_max_dist = p('calibrate_max_dist_m', 1.5)
         self.cal_max_lateral = p('calibrate_max_lateral_m', 0.7)
         self.cal_tag_lost = p('calibrate_tag_lost_sec', 1.0)
+        self.cal_edge = p('calibrate_edge_margin_m', 0.15)  # a run stops before the floor's edge
         self.cal_fit_skip = p('calibrate_fit_skip_m', 0.15)  # start-up kick, not fitted
         self.cal_history = p('calibrate_history', '~/.ros/calibrate_{kind}.yaml')   # one per routine
         # the calibrations read BASE_WIDTH from rosrider_node as they start (there is no copy
@@ -809,6 +812,8 @@ class CarpetDriver(Node):
                 why = f'no tag fix for {self.cal_tag_lost} s'
             elif c['last_fix'] is None and od_dist > 0.5:
                 why = 'no tag fix in the first 0.5 m'
+            elif not self.on_floor(pose, self.cmd[0] ** 2 / (2 * self.decel) + self.cal_edge):
+                why = "near the floor's edge"
             if why:
                 c['phase'], c['why'] = 'brake', why
             else:
@@ -1397,6 +1402,15 @@ class CarpetDriver(Node):
         if over > 1.0:                                   # a wheel past its top speed: scale (v, w)
             v, w = v / over, w / over                    # whole, the same curve, slower
         self.send(v, w)
+
+    def on_floor(self, pose, ahead):
+        '''Is the point ahead m in front of pose on the printed floor (the carpet or the mat:
+        the tag grid, half a pitch round its outer tags)?'''
+        g = self.track['carpet']
+        x = pose[0] + ahead * math.cos(pose[2])
+        y = pose[1] + ahead * math.sin(pose[2])
+        h = self.pitch / 2
+        return -h <= x <= (g['nx'] - 1) * self.pitch + h and -(g['ny'] - 1) * self.pitch - h <= y <= h
 
     def curve_speed(self, path, s):
         '''The fastest v now that lets the outer wheel stay under wheel_speed_max in every
