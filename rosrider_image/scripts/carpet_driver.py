@@ -70,8 +70,10 @@ Commands (std_msgs/String on /card/command, e.g. from card_commander.py):
                           to the top road on the carpet, along the top lane on the mat,
                           each fitted (curvature, heading, odometry vs tags); back to the
                           spot after each. Then it sets the trim on the board: rosrider_node's
-                          TRIM_CONSTANT += the runs' mean trim change (+ curves left, as
-                          the rosrider parameter docs have it), at most trim_max_step,
+                          TRIM_CONSTANT += the runs' mean trim change, at most trim_max_step
+                          (+ curves right: the firmware takes the left wheel's target
+                          x (1 + trim), the right's x (1 - trim); rosrider_doc says the
+                          opposite, and is wrong; tested on duckiebot 2026-12-17),
                           read and set with its parameter service (parameter rosrider_node,
                           the node's name). For this session only: rosrider_node starts from
                           param/duckiebot.yaml again; the log says the value to put there.
@@ -869,7 +871,7 @@ class CarpetDriver(Node):
             'heading_change_odom_deg': round(math.degrees(yaw_o), 2),
             'odom_scale': round(d_tag / d_odo, 4) if d_odo > 0.05 else None,
             'fit_rms_mm': round(fit_rms * 1000, 1),
-            'trim_change': round(float(-k * self.base_width / 2), 5),
+            'trim_change': round(float(k * self.base_width / 2), 5),
         })
         self.cal_results.append(res)
         log.info(
@@ -879,7 +881,7 @@ class CarpetDriver(Node):
             f'  heading change: tags {res["heading_change_tags_deg"]:+.2f} deg, '
             f'odometry {res["heading_change_odom_deg"]:+.2f} deg\n'
             f'  distance: odometry / tags scale {res["odom_scale"]}\n'
-            f'  trim change (model, + trim turns left): {res["trim_change"]:+.5f}')
+            f'  trim change (model, + trim turns right): {res["trim_change"]:+.5f}')
         self.cal_append(res)
 
     def cal_summary(self):
@@ -888,7 +890,7 @@ class CarpetDriver(Node):
         if ks:
             out.update({'curvature_mean': round(float(np.mean(ks)), 5),
                         'curvature_std': round(float(np.std(ks)), 5),
-                        'trim_change_mean': round(float(-np.mean(ks) * self.base_width / 2), 5)})
+                        'trim_change_mean': round(float(np.mean(ks) * self.base_width / 2), 5)})
             self.get_logger().info(
                 f'calibrate trim: {len(ks)} runs: curvature {out["curvature_mean"]:+.4f} '
                 f'+- {out["curvature_std"]:.4f} 1/m, trim change {out["trim_change_mean"]:+.5f} '
