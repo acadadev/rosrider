@@ -106,7 +106,8 @@
 #define DEFAULT_BASE_WIDTH (0.10F)
 #define DEFAULT_MAIN_AMP_LIMIT (3.6F)
 #define DEFAULT_BAT_VOLTS_HIGH (15.0F)
-#define DEFAULT_BAT_VOLTS_LOW (6.0F)
+#define DEFAULT_BAT_VOLTS_LOW (9.9F)
+#define DEFAULT_BAT_VOLTS_CUTOFF (7.2F)
 #define DEFAULT_MAX_RPM (90.0F)
 #define DEFAULT_LEFT_AMP_LIMIT (1.6F)
 #define DEFAULT_RIGHT_AMP_LIMIT (1.6F)      // notice: do not add or remove before this point
@@ -192,6 +193,7 @@
 #define PARAM_SCV_LATCH_THRESHOLD 42
 #define PARAM_CURRENT_OMEGA_K_LEFT 43
 #define PARAM_CURRENT_OMEGA_K_RIGHT 44
+#define PARAM_BAT_VOLTS_CUTOFF 45
 
 // boolean
 #define DEFAULT_AUTO_SYNC true
@@ -230,7 +232,7 @@
 #define SIZE_PARAMS_UINT16 13
 #define SIZE_PARAMS_UINT32 1
 #define SIZE_PARAMS_INT16 6
-#define SIZE_PARAMS_FLOAT 45
+#define SIZE_PARAMS_FLOAT 46
 #define SIZE_PARAMS_BOOL 15
 
 // uint8 array
@@ -364,7 +366,8 @@ float params_float[SIZE_PARAMS_FLOAT] = {
                                DEFAULT_SCV_OMEGA_THRESHOLD,
                                DEFAULT_SCV_LATCH_THRESHOLD,
                                DEFAULT_CURRENT_OMEGA_K_LEFT,
-                               DEFAULT_CURRENT_OMEGA_K_RIGHT
+                               DEFAULT_CURRENT_OMEGA_K_RIGHT,
+                               DEFAULT_BAT_VOLTS_CUTOFF
                             };
 
 const char *names_float[] = { "GEAR_RATIO",
@@ -411,7 +414,8 @@ const char *names_float[] = { "GEAR_RATIO",
                               "SCV_OMEGA_THRESHOLD",
                               "SCV_LATCH_THRESHOLD",
                               "CURRENT_OMEGA_K_LEFT",
-                              "CURRENT_OMEGA_K_RIGHT" };
+                              "CURRENT_OMEGA_K_RIGHT",
+                              "BAT_VOLTS_CUTOFF" };
 
 bool params_bool[SIZE_PARAMS_BOOL] = { DEFAULT_AUTO_SYNC,
                                        DEFAULT_ADC_SYNC,
@@ -565,6 +569,7 @@ const std::map<std::string, ParamMetadata> ParamMap = {
 
     {"CURRENT_OMEGA_K_LEFT",    { CParamDataType::C_TYPE_FLOAT, PARAM_CURRENT_OMEGA_K_LEFT } },
     {"CURRENT_OMEGA_K_RIGHT",   { CParamDataType::C_TYPE_FLOAT, PARAM_CURRENT_OMEGA_K_RIGHT } },
+    {"BAT_VOLTS_CUTOFF",        { CParamDataType::C_TYPE_FLOAT, PARAM_BAT_VOLTS_CUTOFF } },
 
     {"AUTO_SYNC",               { CParamDataType::C_TYPE_BOOL,  PARAM_AUTO_SYNC } },
     {"ADC_SYNC",                { CParamDataType::C_TYPE_BOOL,  PARAM_ADC_SYNC } },

@@ -60,6 +60,7 @@
     MAIN_AMP_LIMIT: 2.8
     BAT_VOLTS_HIGH: 15.0
     BAT_VOLTS_LOW: 9.9 # 3S 14500 Li-ion: 3.3 V per cell; was 6.0 until 2026-12-18
+    BAT_VOLTS_CUTOFF: 7.2 # board powers off below this (2.4 V per cell, the firmware floor); LOW must stay >= CUTOFF + 1.0
     LEFT_AMP_LIMIT: 2.4
     RIGHT_AMP_LIMIT: 2.4
     INA219_CAL: 8192
