@@ -35,12 +35,13 @@
     CURRENT_MULTIPLIER_RIGHT: 4.8
     CURRENT_OMEGA_K_LEFT: -1.2
     CURRENT_OMEGA_K_RIGHT: -1.2
-    R_ARM: 45.0
+    R_ARM: 28.0 # winding resistance, ohm, measured on the coil 2026-12-18 (was 45.0)
     # torque constant
-    LEFT_KT: 0.008
-    LEFT_KT_W: -0.004
-    RIGHT_KT: 0.008
-    RIGHT_KT_W: -0.004
+    # V per motor rad/s; the firmware multiplies by GEAR_RATIO since 2026-12-18 (rosrider_smbus profiler_motor.py, R 28)
+    LEFT_KT: 0.0076 # was 0.008
+    LEFT_KT_W: 0.0 # was -0.004
+    RIGHT_KT: 0.0074 # was 0.008
+    RIGHT_KT_W: 0.0 # was -0.004
     # stribeck friction model
     STATIC_KICK: 1.6 # was 3.2 until 2026-12-18
     COULOMB_RUN: 1.6
@@ -50,11 +51,11 @@
     EB_FF_LIMIT: 12.0
     SCV_OMEGA_THRESHOLD: 0.05
     SCV_LATCH_THRESHOLD: 2.0
-    # dead zones
-    LEFT_FORWARD_DEADZONE: 12
-    LEFT_REVERSE_DEADZONE: 12
-    RIGHT_FORWARD_DEADZONE: 12
-    RIGHT_REVERSE_DEADZONE: 12
+    # dead zones, PWM; in cascaded mode the inner loop's constant drop (driver, brushes), profiled 2026-12-18 (were 12)
+    LEFT_FORWARD_DEADZONE: 19
+    LEFT_REVERSE_DEADZONE: 19
+    RIGHT_FORWARD_DEADZONE: 20
+    RIGHT_REVERSE_DEADZONE: 22
     # electrical limits
     MAIN_AMP_LIMIT: 2.8
     BAT_VOLTS_HIGH: 15.0
