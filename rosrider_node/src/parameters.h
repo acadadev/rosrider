@@ -32,11 +32,9 @@
 #define DEFAULT_MONITOR_RATE 100
 #define DEFAULT_ALLOWED_SKIP 3
 #define DEFAULT_I2C_ADDRESS 0x3C
-#define DEFAULT_OUTPUT_FILTER_TYPE 0
 #define DEFAULT_CS_WAVEFORM_DIVIDER 16
 #define DEFAULT_OMEGA_FILTER_TYPE 0
 #define DEFAULT_CURRENT_FILTER_TYPE 0
-#define DEFAULT_SYNC_INTERVAL 8
 
 #define PARAM_CONFIG_FLAGS 0
 #define PARAM_UPDATE_RATE 1
@@ -45,11 +43,9 @@
 #define PARAM_MONITOR_RATE 4
 #define PARAM_ALLOWED_SKIP 5
 #define PARAM_I2C_ADDRESS 6
-#define PARAM_OUTPUT_FILTER_TYPE 7
-#define PARAM_CS_WAVEFORM_DIVIDER 8
-#define PARAM_OMEGA_FILTER_TYPE 9
-#define PARAM_CURRENT_FILTER_TYPE 10
-#define PARAM_SYNC_INTERVAL 11
+#define PARAM_CS_WAVEFORM_DIVIDER 7
+#define PARAM_OMEGA_FILTER_TYPE 8
+#define PARAM_CURRENT_FILTER_TYPE 9
 
 // uint16
 #define DEFAULT_PWM_SCALE 256
@@ -60,11 +56,6 @@
 #define DEFAULT_ENCODER_PPR 48
 #define DEFAULT_INA219_CAL 8192
 #define DEFAULT_ADC_SPEED 16000
-#define DEFAULT_SYNC_KP 256
-#define DEFAULT_SYNC_KI 4
-#define DEFAULT_SYNC_LIMIT 4096
-#define DEFAULT_DT_I2C 32
-#define DEFAULT_DT_THRESHOLD 2
 
 #define PARAM_PWM_SCALE 0
 #define PARAM_PWM_FRQ 1
@@ -74,11 +65,6 @@
 #define PARAM_ENCODER_PPR 5
 #define PARAM_INA219_CAL 6
 #define PARAM_ADC_SPEED 7
-#define PARAM_SYNC_KP 8
-#define PARAM_SYNC_KI 9
-#define PARAM_SYNC_LIMIT 10
-#define PARAM_DT_I2C 11
-#define PARAM_DT_THRESHOLD 12
 
 // uint32
 #define DEFAULT_RTC_TRIM 0x7FFF
@@ -120,8 +106,6 @@
 #define DEFAULT_TRIM_GAIN (1.0F)
 #define DEFAULT_TRIM_CONSTANT (0.0F)
 #define DEFAULT_TRIM_MOTOR_K (1.0F)
-#define DEFAULT_TANH_DIV (2.0F)
-#define DEFAULT_SIGM_DIV (10.0F)
 #define DEFAULT_CURRENT_KP (2.4F)
 #define DEFAULT_CURRENT_KI (1.2F)
 #define DEFAULT_CURRENT_MULTIPLIER_LEFT (2.4F)
@@ -137,9 +121,7 @@
 #define DEFAULT_VISCOUS_FRICTION_LIMIT (1.2F)
 #define DEFAULT_EB_FF_LIMIT (12.0F)
 #define DEFAULT_LEFT_KT (0.012F)
-#define DEFAULT_LEFT_KT_W (-0.004F)
 #define DEFAULT_RIGHT_KT (0.012F)
-#define DEFAULT_RIGHT_KT_W (-0.004F)
 #define DEFAULT_CROSS_KP (4.0F)
 #define DEFAULT_CROSS_K_LEFT (1.0F)
 #define DEFAULT_CROSS_K_RIGHT (1.0F)
@@ -166,37 +148,32 @@
 #define PARAM_TRIM_GAIN 15
 #define PARAM_TRIM_CONSTANT 16
 #define PARAM_TRIM_MOTOR_K 17
-#define PARAM_TANH_DIV 18
-#define PARAM_SIGM_DIV 19
-#define PARAM_CURRENT_KP 20
-#define PARAM_CURRENT_KI 21
-#define PARAM_CURRENT_MULTIPLIER_LEFT 22
-#define PARAM_CURRENT_MULTIPLIER_RIGHT 23
-#define PARAM_KB 24
-#define PARAM_R_ARM 25
-#define PARAM_K_FF_VEL 26
-#define PARAM_K_FF_ACCEL 27
-#define PARAM_STATIC_KICK 28
-#define PARAM_COULOMB_RUN 29
-#define PARAM_STRIBECK_WIDTH 30
-#define PARAM_VISCOUS_FRICTION 31
-#define PARAM_VISCOUS_FRICTION_LIMIT 32
-#define PARAM_EB_FF_LIMIT 33
-#define PARAM_LEFT_KT 34
-#define PARAM_LEFT_KT_W 35
-#define PARAM_RIGHT_KT 36
-#define PARAM_RIGHT_KT_W 37
-#define PARAM_CROSS_KP 38
-#define PARAM_CROSS_K_LEFT 39
-#define PARAM_CROSS_K_RIGHT 40
-#define PARAM_SCV_OMEGA_THRESHOLD 41
-#define PARAM_SCV_LATCH_THRESHOLD 42
-#define PARAM_CURRENT_OMEGA_K_LEFT 43
-#define PARAM_CURRENT_OMEGA_K_RIGHT 44
-#define PARAM_BAT_VOLTS_CUTOFF 45
+#define PARAM_CURRENT_KP 18
+#define PARAM_CURRENT_KI 19
+#define PARAM_CURRENT_MULTIPLIER_LEFT 20
+#define PARAM_CURRENT_MULTIPLIER_RIGHT 21
+#define PARAM_KB 22
+#define PARAM_R_ARM 23
+#define PARAM_K_FF_VEL 24
+#define PARAM_K_FF_ACCEL 25
+#define PARAM_STATIC_KICK 26
+#define PARAM_COULOMB_RUN 27
+#define PARAM_STRIBECK_WIDTH 28
+#define PARAM_VISCOUS_FRICTION 29
+#define PARAM_VISCOUS_FRICTION_LIMIT 30
+#define PARAM_EB_FF_LIMIT 31
+#define PARAM_LEFT_KT 32
+#define PARAM_RIGHT_KT 33
+#define PARAM_CROSS_KP 34
+#define PARAM_CROSS_K_LEFT 35
+#define PARAM_CROSS_K_RIGHT 36
+#define PARAM_SCV_OMEGA_THRESHOLD 37
+#define PARAM_SCV_LATCH_THRESHOLD 38
+#define PARAM_CURRENT_OMEGA_K_LEFT 39
+#define PARAM_CURRENT_OMEGA_K_RIGHT 40
+#define PARAM_BAT_VOLTS_CUTOFF 41
 
 // boolean
-#define DEFAULT_AUTO_SYNC true
 #define DEFAULT_ADC_SYNC true
 #define DEFAULT_CASCADED false
 #define DEFAULT_AUTO_BIAS true
@@ -205,35 +182,32 @@
 #define DEFAULT_OUTER_FEEDFORWARD false
 #define DEFAULT_OUTER_SCV false
 #define DEFAULT_VOLTAGE_FILTER false
-#define DEFAULT_AUTO_BRAKE false
 #define DEFAULT_BEMF_USE_OMEGA_FILTER false
 #define DEFAULT_CROSS_COUPLED_CONTROL false
 #define DEFAULT_PID_USE_OMEGA_FILTER false
 #define DEFAULT_SCV_USE_OMEGA_FILTER false
 #define DEFAULT_CURRENT_OMEGA_FILTER false
 
-#define PARAM_AUTO_SYNC 0
-#define PARAM_ADC_SYNC 1
-#define PARAM_CASCADED 2
-#define PARAM_AUTO_BIAS 3
-#define PARAM_ADC_MULTIPHASE 4
-#define PARAM_ADC_BIPHASE 5
-#define PARAM_OUTER_FEEDFORWARD 6
-#define PARAM_OUTER_SCV 7
-#define PARAM_VOLTAGE_FILTER 8
-#define PARAM_AUTO_BRAKE 9
-#define PARAM_BEMF_USE_OMEGA_FILTER 10
-#define PARAM_CROSS_COUPLED_CONTROL 11
-#define PARAM_PID_USE_OMEGA_FILTER 12
-#define PARAM_SCV_USE_OMEGA_FILTER 13
-#define PARAM_CURRENT_OMEGA_FILTER 14
+#define PARAM_ADC_SYNC 0
+#define PARAM_CASCADED 1
+#define PARAM_AUTO_BIAS 2
+#define PARAM_ADC_MULTIPHASE 3
+#define PARAM_ADC_BIPHASE 4
+#define PARAM_OUTER_FEEDFORWARD 5
+#define PARAM_OUTER_SCV 6
+#define PARAM_VOLTAGE_FILTER 7
+#define PARAM_BEMF_USE_OMEGA_FILTER 8
+#define PARAM_CROSS_COUPLED_CONTROL 9
+#define PARAM_PID_USE_OMEGA_FILTER 10
+#define PARAM_SCV_USE_OMEGA_FILTER 11
+#define PARAM_CURRENT_OMEGA_FILTER 12
 
-#define SIZE_PARAMS_UINT8 12
-#define SIZE_PARAMS_UINT16 13
+#define SIZE_PARAMS_UINT8 10
+#define SIZE_PARAMS_UINT16 8
 #define SIZE_PARAMS_UINT32 1
 #define SIZE_PARAMS_INT16 6
-#define SIZE_PARAMS_FLOAT 46
-#define SIZE_PARAMS_BOOL 15
+#define SIZE_PARAMS_FLOAT 42
+#define SIZE_PARAMS_BOOL 13
 
 // uint8 array
 uint8_t params_uint8[SIZE_PARAMS_UINT8] = {
@@ -244,11 +218,9 @@ uint8_t params_uint8[SIZE_PARAMS_UINT8] = {
                                 DEFAULT_MONITOR_RATE,
                                 DEFAULT_ALLOWED_SKIP,
                                 DEFAULT_I2C_ADDRESS,
-                                DEFAULT_OUTPUT_FILTER_TYPE,
                                 DEFAULT_CS_WAVEFORM_DIVIDER,
                                 DEFAULT_OMEGA_FILTER_TYPE,
-                                DEFAULT_CURRENT_FILTER_TYPE,
-                                DEFAULT_SYNC_INTERVAL
+                                DEFAULT_CURRENT_FILTER_TYPE
                             };
 
 const char *names_uint8[] = { "CONFIG_FLAGS",
@@ -258,11 +230,9 @@ const char *names_uint8[] = { "CONFIG_FLAGS",
                               "MONITOR_RATE", 
                               "ALLOWED_SKIP",
                               "I2C_ADDRESS",
-                              "OUTPUT_FILTER_TYPE",
                               "CS_WAVEFORM_DIV",
                               "OMEGA_FILTER_TYPE",
-                              "CURRENT_FILTER_TYPE",
-                              "SYNC_INTERVAL"
+                              "CURRENT_FILTER_TYPE"
                             };
 
 // uint16 array
@@ -274,12 +244,7 @@ uint16_t params_uint16[SIZE_PARAMS_UINT16] = {
                                 DEFAULT_INNER_LIMIT,
                                 DEFAULT_ENCODER_PPR,
                                 DEFAULT_INA219_CAL,
-                                DEFAULT_ADC_SPEED,
-                                DEFAULT_SYNC_KP,
-                                DEFAULT_SYNC_KI,
-                                DEFAULT_SYNC_LIMIT,
-                                DEFAULT_DT_I2C,
-                                DEFAULT_DT_THRESHOLD
+                                DEFAULT_ADC_SPEED
                             };
 
 const char *names_uint16[] = { "PWM_SCALE",
@@ -289,12 +254,7 @@ const char *names_uint16[] = { "PWM_SCALE",
                                "INNER_LIMIT",
                                "ENCODER_PPR",
                                "INA219_CAL",
-                               "ADC_SPEED",
-                               "SYNC_KP",
-                               "SYNC_KI",
-                               "SYNC_LIMIT",
-                               "DT_I2C",
-                               "DT_THRESHOLD" };
+                               "ADC_SPEED" };
 
 // uint32 array
 uint32_t params_uint32[SIZE_PARAMS_UINT32] = {
@@ -340,8 +300,6 @@ float params_float[SIZE_PARAMS_FLOAT] = {
                                DEFAULT_TRIM_GAIN,
                                DEFAULT_TRIM_CONSTANT,
                                DEFAULT_TRIM_MOTOR_K,
-                               DEFAULT_TANH_DIV,
-                               DEFAULT_SIGM_DIV,
                                DEFAULT_CURRENT_KP,
                                DEFAULT_CURRENT_KI,
                                DEFAULT_CURRENT_MULTIPLIER_LEFT,
@@ -357,9 +315,7 @@ float params_float[SIZE_PARAMS_FLOAT] = {
                                DEFAULT_VISCOUS_FRICTION_LIMIT,
                                DEFAULT_EB_FF_LIMIT,
                                DEFAULT_LEFT_KT,
-                               DEFAULT_LEFT_KT_W,
                                DEFAULT_RIGHT_KT,
-                               DEFAULT_RIGHT_KT_W,
                                DEFAULT_CROSS_KP,
                                DEFAULT_CROSS_K_LEFT,
                                DEFAULT_CROSS_K_RIGHT,
@@ -388,8 +344,6 @@ const char *names_float[] = { "GEAR_RATIO",
                               "TRIM_GAIN",
                               "TRIM_CONSTANT",
                               "TRIM_MOTOR_K",
-                              "TANH_DIV",
-                              "SIGM_DIV",
                               "CURRENT_KP",
                               "CURRENT_KI",
                               "CURRENT_MULTIPLIER_LEFT",
@@ -405,9 +359,7 @@ const char *names_float[] = { "GEAR_RATIO",
                               "VISCOUS_FRICTION_LIMIT",
                               "EB_FF_LIMIT",
                               "LEFT_KT",
-                              "LEFT_KT_W",
                               "RIGHT_KT",
-                              "RIGHT_KT_W",
                               "CROSS_KP",
                               "CROSS_K_LEFT",
                               "CROSS_K_RIGHT",
@@ -417,8 +369,7 @@ const char *names_float[] = { "GEAR_RATIO",
                               "CURRENT_OMEGA_K_RIGHT",
                               "BAT_VOLTS_CUTOFF" };
 
-bool params_bool[SIZE_PARAMS_BOOL] = { DEFAULT_AUTO_SYNC,
-                                       DEFAULT_ADC_SYNC,
+bool params_bool[SIZE_PARAMS_BOOL] = { DEFAULT_ADC_SYNC,
                                        DEFAULT_CASCADED,
                                        DEFAULT_AUTO_BIAS,
                                        DEFAULT_ADC_MULTIPHASE,
@@ -426,15 +377,13 @@ bool params_bool[SIZE_PARAMS_BOOL] = { DEFAULT_AUTO_SYNC,
                                        DEFAULT_OUTER_FEEDFORWARD,
                                        DEFAULT_OUTER_SCV,
                                        DEFAULT_VOLTAGE_FILTER,
-                                       DEFAULT_AUTO_BRAKE,
                                        DEFAULT_BEMF_USE_OMEGA_FILTER,
                                        DEFAULT_CROSS_COUPLED_CONTROL,
                                        DEFAULT_PID_USE_OMEGA_FILTER,
                                        DEFAULT_SCV_USE_OMEGA_FILTER,
                                        DEFAULT_CURRENT_OMEGA_FILTER };
 
-const char *names_bool[] = { "AUTO_SYNC",
-                             "ADC_SYNC",
+const char *names_bool[] = { "ADC_SYNC",
                              "CASCADED",
                              "AUTO_BIAS",
                              "ADC_MULTIPHASE",
@@ -442,7 +391,6 @@ const char *names_bool[] = { "AUTO_SYNC",
                              "OUTER_FEEDFORWARD",
                              "OUTER_SCV",
                              "VOLTAGE_FILTER",
-                             "AUTO_BRAKE",
                              "BEMF_FILTERED_OMEGA",
                              "CROSS_COUPLED_CONTROL",
                              "PID_FILTERED_OMEGA",
@@ -494,12 +442,9 @@ const std::map<std::string, ParamMetadata> ParamMap = {
     {"DRIVE_MODE",              { CParamDataType::C_TYPE_UINT8,  PARAM_DRIVE_MODE } },
     {"MONITOR_RATE",            { CParamDataType::C_TYPE_UINT8,  PARAM_MONITOR_RATE } },
     {"ALLOWED_SKIP",            { CParamDataType::C_TYPE_UINT8,  PARAM_ALLOWED_SKIP } },
-    {"OUTPUT_FILTER_TYPE",      { CParamDataType::C_TYPE_UINT8,  PARAM_OUTPUT_FILTER_TYPE } },
     {"CS_WAVEFORM_DIV",         { CParamDataType::C_TYPE_UINT8,  PARAM_CS_WAVEFORM_DIVIDER } },
     {"OMEGA_FILTER_TYPE",       { CParamDataType::C_TYPE_UINT8,  PARAM_OMEGA_FILTER_TYPE } },
     {"CURRENT_FILTER_TYPE",     { CParamDataType::C_TYPE_UINT8,  PARAM_CURRENT_FILTER_TYPE } },
-    {"SYNC_INTERVAL",           { CParamDataType::C_TYPE_UINT8,  PARAM_SYNC_INTERVAL } },
-
     {"PWM_SCALE",               { CParamDataType::C_TYPE_UINT16, PARAM_PWM_SCALE } },
     {"PWM_FRQ",                 { CParamDataType::C_TYPE_UINT16, PARAM_PWM_FRQ } },
     {"MAX_IDLE_SECONDS",        { CParamDataType::C_TYPE_UINT16, PARAM_MAX_IDLE_SECONDS } },
@@ -508,12 +453,6 @@ const std::map<std::string, ParamMetadata> ParamMap = {
     {"ENCODER_PPR",             { CParamDataType::C_TYPE_UINT16, PARAM_ENCODER_PPR } },
     {"INA219_CAL",              { CParamDataType::C_TYPE_UINT16, PARAM_INA219_CAL } },
     {"ADC_SPEED",               { CParamDataType::C_TYPE_UINT16, PARAM_ADC_SPEED } },
-    {"SYNC_KP",                 { CParamDataType::C_TYPE_UINT16, PARAM_SYNC_KP } },
-    {"SYNC_KI",                 { CParamDataType::C_TYPE_UINT16, PARAM_SYNC_KI } },
-    {"SYNC_LIMIT",              { CParamDataType::C_TYPE_UINT16, PARAM_SYNC_LIMIT } },
-    {"DT_I2C",                  { CParamDataType::C_TYPE_UINT16, PARAM_DT_I2C } },
-    {"DT_THRESHOLD",            { CParamDataType::C_TYPE_UINT16, PARAM_DT_THRESHOLD } },
-
     {"LEFT_FORWARD_DEADZONE",   { CParamDataType::C_TYPE_INT16,  PARAM_LEFT_FORWARD_DEADZONE } },
     {"LEFT_REVERSE_DEADZONE",   { CParamDataType::C_TYPE_INT16,  PARAM_LEFT_REVERSE_DEADZONE } },
     {"RIGHT_FORWARD_DEADZONE",  { CParamDataType::C_TYPE_INT16,  PARAM_RIGHT_FORWARD_DEADZONE } },
@@ -541,8 +480,6 @@ const std::map<std::string, ParamMetadata> ParamMap = {
     {"TRIM_GAIN",               { CParamDataType::C_TYPE_FLOAT, PARAM_TRIM_GAIN } },
     {"TRIM_CONSTANT",           { CParamDataType::C_TYPE_FLOAT, PARAM_TRIM_CONSTANT } },
     {"TRIM_MOTOR_K",            { CParamDataType::C_TYPE_FLOAT, PARAM_TRIM_MOTOR_K } },
-    {"TANH_DIV",                { CParamDataType::C_TYPE_FLOAT, PARAM_TANH_DIV } },
-    {"SIGM_DIV",                { CParamDataType::C_TYPE_FLOAT, PARAM_SIGM_DIV } },
     {"CURRENT_KP",              { CParamDataType::C_TYPE_FLOAT, PARAM_CURRENT_KP } },
     {"CURRENT_KI",              { CParamDataType::C_TYPE_FLOAT, PARAM_CURRENT_KI } },
     {"CURRENT_MULTIPLIER_LEFT", { CParamDataType::C_TYPE_FLOAT, PARAM_CURRENT_MULTIPLIER_LEFT } },
@@ -558,9 +495,7 @@ const std::map<std::string, ParamMetadata> ParamMap = {
     {"VISCOUS_FRICTION_LIMIT",  { CParamDataType::C_TYPE_FLOAT, PARAM_VISCOUS_FRICTION_LIMIT } },
     {"EB_FF_LIMIT",             { CParamDataType::C_TYPE_FLOAT, PARAM_EB_FF_LIMIT } },
     {"LEFT_KT",                 { CParamDataType::C_TYPE_FLOAT, PARAM_LEFT_KT } },
-    {"LEFT_KT_W",               { CParamDataType::C_TYPE_FLOAT, PARAM_LEFT_KT_W } },
     {"RIGHT_KT",                { CParamDataType::C_TYPE_FLOAT, PARAM_RIGHT_KT } },
-    {"RIGHT_KT_W",              { CParamDataType::C_TYPE_FLOAT, PARAM_RIGHT_KT_W } },
     {"CROSS_KP",                { CParamDataType::C_TYPE_FLOAT, PARAM_CROSS_KP } },
     {"CROSS_K_LEFT",            { CParamDataType::C_TYPE_FLOAT, PARAM_CROSS_K_LEFT } },
     {"CROSS_K_RIGHT",           { CParamDataType::C_TYPE_FLOAT, PARAM_CROSS_K_RIGHT } },
@@ -570,8 +505,6 @@ const std::map<std::string, ParamMetadata> ParamMap = {
     {"CURRENT_OMEGA_K_LEFT",    { CParamDataType::C_TYPE_FLOAT, PARAM_CURRENT_OMEGA_K_LEFT } },
     {"CURRENT_OMEGA_K_RIGHT",   { CParamDataType::C_TYPE_FLOAT, PARAM_CURRENT_OMEGA_K_RIGHT } },
     {"BAT_VOLTS_CUTOFF",        { CParamDataType::C_TYPE_FLOAT, PARAM_BAT_VOLTS_CUTOFF } },
-
-    {"AUTO_SYNC",               { CParamDataType::C_TYPE_BOOL,  PARAM_AUTO_SYNC } },
     {"ADC_SYNC",                { CParamDataType::C_TYPE_BOOL,  PARAM_ADC_SYNC } },
     {"CASCADED",                { CParamDataType::C_TYPE_BOOL,  PARAM_CASCADED } },
     {"AUTO_BIAS",               { CParamDataType::C_TYPE_BOOL,  PARAM_AUTO_BIAS } },
@@ -580,7 +513,6 @@ const std::map<std::string, ParamMetadata> ParamMap = {
     {"OUTER_FEEDFORWARD",       { CParamDataType::C_TYPE_BOOL,  PARAM_OUTER_FEEDFORWARD } },
     {"OUTER_SCV",               { CParamDataType::C_TYPE_BOOL,  PARAM_OUTER_SCV } },
     {"VOLTAGE_FILTER",          { CParamDataType::C_TYPE_BOOL,  PARAM_VOLTAGE_FILTER } },
-    {"AUTO_BRAKE",              { CParamDataType::C_TYPE_BOOL,  PARAM_AUTO_BRAKE } },
     {"BEMF_FILTERED_OMEGA",     { CParamDataType::C_TYPE_BOOL,  PARAM_BEMF_USE_OMEGA_FILTER } },
     {"CROSS_COUPLED_CONTROL",   { CParamDataType::C_TYPE_BOOL,  PARAM_CROSS_COUPLED_CONTROL } },
     {"PID_FILTERED_OMEGA",      { CParamDataType::C_TYPE_BOOL,  PARAM_PID_USE_OMEGA_FILTER } },

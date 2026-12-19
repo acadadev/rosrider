@@ -22,8 +22,6 @@
     RIGHT_KP: 6.0
     RIGHT_KI: 12.0 # was 4.0 until 2026-12-18
     RIGHT_KD: 0.0
-    TANH_DIV: 2.0
-    SIGM_DIV: 10.0
     K_FB_WINDUP: 0.5
     K_FF_VEL: 0.12
     K_FF_ACCEL: 0.0 # was 0.08 until 2026-12-18 (0->8 overshoot 112-124% -> 5% on the stand)
@@ -39,9 +37,7 @@
     # torque constant
     # V per motor rad/s; the firmware multiplies by GEAR_RATIO since 2026-12-18 (rosrider_smbus profiler_motor.py, R 28)
     LEFT_KT: 0.0076 # was 0.008
-    LEFT_KT_W: 0.0 # was -0.004
     RIGHT_KT: 0.0074 # was 0.008
-    RIGHT_KT_W: 0.0 # was -0.004
     # stribeck friction model
     STATIC_KICK: 1.6 # was 3.2 until 2026-12-18
     COULOMB_RUN: 1.6
@@ -75,9 +71,7 @@
     TRIM_MOTOR_K: 1.0
     TRIM_CONSTANT: 0.0
     # features
-    AUTO_SYNC: False
     AUTO_BIAS: True
-    AUTO_BRAKE: False
     # adc
     ADC_SYNC: True
     ADC_MULTIPHASE: True
@@ -98,14 +92,7 @@
     # filter configs
     OMEGA_FILTER_TYPE: 1
     CURRENT_FILTER_TYPE: 3
-    OUTPUT_FILTER_TYPE: 0
     # synchronization
-    SYNC_KP: 64
-    SYNC_KI: 8
-    SYNC_LIMIT: 8192
-    SYNC_INTERVAL: 16
-    DT_I2C: 100
-    DT_THRESHOLD: 2
     # experimental
     CROSS_KP: 16.0
     CROSS_K_LEFT: 1.0
@@ -127,6 +114,6 @@
     ALLOWED_SKIP: 3    # command timeout 3 / 20 Hz = 150 ms
     MONITOR_RATE: 100
     MAX_IDLE_SECONDS: 1800
-    # POLL Lock: The driver shifts its poll to land POLL_LAG_MS after the board's update (needs AUTO_SYNC: False)
+    # POLL Lock: The driver shifts its poll to land POLL_LAG_MS after the board's update
     POLL_LOCK: True
     POLL_LAG_MS: 5.0

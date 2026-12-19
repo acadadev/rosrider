@@ -244,13 +244,9 @@ class ROSRider : public rclcpp::Node {
 			poll_period_set = poll_period;
 			timer_i2c = this->create_wall_timer(std::chrono::nanoseconds(poll_period), std::bind(&ROSRider::timer_i2c_callback, this));
 
-			// poll lock: the driver follows the board, so the board must not follow the driver
+			// poll lock: the driver follows the board
 			poll_lock = this->get_parameter("POLL_LOCK").as_bool();
 			poll_lag_ms = this->get_parameter("POLL_LAG_MS").as_double();
-			if(poll_lock && params_bool[PARAM_AUTO_SYNC]) {
-				RCLCPP_ERROR(this->get_logger(), "POLL_LOCK needs AUTO_SYNC: False, poll lock is off");
-				poll_lock = false;
-			}
 			if(!poll_lag_valid(poll_lag_ms)) {
 				poll_lag_ms = std::clamp(poll_lag_ms, 0.0, POLL_LAG_MAX * poll_period / 1e6);
 				RCLCPP_ERROR(this->get_logger(), "POLL_LAG_MS out of range, using %.1f", poll_lag_ms);
@@ -271,13 +267,8 @@ class ROSRider : public rclcpp::Node {
 
 		                // poll lock params belong to the driver, they are not sent to the board
 		                if(parameter.get_name() == "POLL_LOCK") {
-		                    if(parameter.as_bool() && this->get_parameter("AUTO_SYNC").as_bool()) {
-		                        result.successful = false;
-		                        result.reason = "POLL_LOCK needs AUTO_SYNC: False";
-		                    } else {
-		                        poll_lock = parameter.as_bool();
-		                        reset_poll_lock();
-		                    }
+		                    poll_lock = parameter.as_bool();
+		                    reset_poll_lock();
 		                    continue;
 		                }
 
@@ -288,12 +279,6 @@ class ROSRider : public rclcpp::Node {
 		                        result.successful = false;
 		                        result.reason = "POLL_LAG_MS out of range";
 		                    }
-		                    continue;
-		                }
-
-		                if(parameter.get_name() == "AUTO_SYNC" && parameter.as_bool() && poll_lock) {
-		                    result.successful = false;
-		                    result.reason = "AUTO_SYNC needs POLL_LOCK: False";
 		                    continue;
 		                }
 
@@ -719,7 +704,7 @@ class ROSRider : public rclcpp::Node {
 		}
 
 		// POLL LOCK
-		// The board free runs (AUTO_SYNC: False) and reports how long ago it updated, in the phase
+		// The board free runs (its own timing sync was removed) and reports how long ago it updated, in the phase
 		// error. We shift our own timer so each poll lands POLL_LAG_MS after the update: far from
 		// the update itself, where a read gets half of the old packet and half of the new one.
 		// Our own late wake-up is taken out first, so a busy Pi does not push the phase around.
