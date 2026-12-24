@@ -28,7 +28,7 @@
     # cascaded loop settings
     INNER_LIMIT: 240
     CURRENT_KP: 6.0
-    CURRENT_KI: 12.0 # was 4.0 until 2026-12-18
+    CURRENT_KI: 9.6 # PWM per amp and ms since firmware of 2026-12-24; the same as 12.0 per inner loop run before (1.25 ms each)
     CURRENT_MULTIPLIER_LEFT: 4.8
     CURRENT_MULTIPLIER_RIGHT: 4.8
     CURRENT_OMEGA_K_LEFT: -1.2
