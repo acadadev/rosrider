@@ -64,20 +64,19 @@ the activation of two different driver modes `(b3, b2)`, and the current drive m
 
 **SYSTEM STATUS**
 
-The `system_status` field is an **8-bit status register** used to report the state of the embedded system,
-with key bits indicating critical conditions such as a successful **EEPROM initialization** `b7=0`,
-an EEPROM write failure `b0=1`, or the necessity of a system restart `b6=1`
+The `system_status` field is an **8-bit status register** with the state of the board itself. A set bit (1) is always
+the condition named. The node logs the same names whenever the byte changes.
 
-| Bit | Name                       | Description                                   |
-|-----|----------------------------|-----------------------------------------------|
-| b7  | 	EPROM_INIT_OK = 0         | If 1, EEPROM has failed during initialization |
-| b6  | 	RESTART_REQUIRED = 1      | System Restart required                       |
-| b5  | BAT_CUTOFF = 1             | Battery below the cutoff, the board powers off |
-| b4  | WATCHDOG_RESET = 1         | The last reset was the watchdog               |
-| b3  | LAST_OFF_CUTOFF = 1        | The last power-off was a battery cutoff       |
-| b2  | INA219_FAULT = 1           | No battery reading for 1 s: motors off until a board reset |
-| b1  | INITIAL_UPDATE_ERROR = 1   | Inital update error. Reset to factory values  |
-| b0  | 	EEPROM_WRITE_WRITE_OK = 0 | If 1, EEPROM write operation failed           |
+| Bit | Value | Name                 | Description                                                   | Motors |
+|-----|-------|----------------------|---------------------------------------------------------------|--------|
+| b7  | 0x80  | EEPROM_INIT_ERROR    | EEPROM failed at boot, the board runs on defaults             | off    |
+| b6  | 0x40  | RESTART_REQUIRED     | A changed parameter needs a board reset (the node sends it)   | off    |
+| b5  | 0x20  | BAT_CUTOFF           | Battery empty, the board powers off in 2 s                    | off    |
+| b4  | 0x10  | WATCHDOG_RESET       | The board's program had stopped and it reset itself           | run    |
+| b3  | 0x08  | LAST_OFF_BAT_CUTOFF  | The last power-off was a battery cutoff                       | run    |
+| b2  | 0x04  | INA219_FAULT         | No battery reading for 1 s: motors off until a board reset    | off    |
+| b1  | 0x02  | INITIAL_UPDATE_ERROR | A stored parameter was refused at boot                        | run    |
+| b0  | 0x01  | EEPROM_WRITE_ERROR   | The last EEPROM write failed                                  | run    |
 
 ### Documentation
 

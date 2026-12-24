@@ -35,12 +35,12 @@ inline void print_sys_status(rclcpp::Logger logger, uint8_t sys_status) {
     status_str = "SYS_STATUS | ";
     if (sys_status & 0x80) status_str += "EEPROM_INIT_ERROR | ";
     if (sys_status & 0x40) status_str += "RESTART_REQUIRED | ";
-    if (sys_status & 0x20) status_str += "BAT_CUTOFF_POWERING_OFF | ";
+    if (sys_status & 0x20) status_str += "BAT_CUTOFF | ";
     if (sys_status & 0x10) status_str += "WATCHDOG_RESET | ";
     if (sys_status & 0x08) status_str += "LAST_OFF_BAT_CUTOFF | ";
-    if (sys_status & 0x04) status_str += "INA219_FAULT_MOTORS_OFF_UNTIL_RESET | ";
+    if (sys_status & 0x04) status_str += "INA219_FAULT (motors off until a board reset) | ";
     if (sys_status & 0x02) status_str += "INITIAL_UPDATE_ERROR | ";
-    if (sys_status & 0x01) status_str += "EEPROM_WRITE_I2C_ERROR | ";
+    if (sys_status & 0x01) status_str += "EEPROM_WRITE_ERROR | ";
 
     status_str += std::to_string(sys_status);
 

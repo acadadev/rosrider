@@ -29,6 +29,10 @@ extern "C"{
 #define MAX_I2C_READ_FAIL 512
 #define MAX_I2C_CHECKSUM_FAIL 512
 
+// a parameter write: how often it is sent, and how many times 1 ms its answer is waited for
+#define PARAM_SEND_TRIES 5
+#define PARAM_ANSWER_READS 10
+
 // poll lock gains. limits are a fraction of the poll period
 #define POLL_LOCK_KP 0.1
 #define POLL_LOCK_KI 0.002
@@ -320,7 +324,7 @@ class ROSRider : public rclcpp::Node {
 
                             }
 
-                            if( send_result == UPDATE_SUCCESS ) {
+                            if( send_result == UPDATE_SUCCESS || send_result == UPDATE_UNCHANGED ) {
                                 result.successful &= true;
                                 // BASE_WIDTH: the board only stores it (firmware 2026-12-12 on: no
                                 // reboot request; an older board asks for one, handled where the status
@@ -369,9 +373,6 @@ class ROSRider : public rclcpp::Node {
 		   bool debug_mode;
 		uint8_t ros2rpi_config;
 
-	   unsigned char override_buffer[8] = {0};
-	   unsigned char param_result_buffer[4] = {0};
-
 	   unsigned char status_buffer[32] = {0};
 
 	   uint32_t encoder_left;
@@ -408,8 +409,8 @@ class ROSRider : public rclcpp::Node {
 		rclcpp::Time corrected_time;
 		rclcpp::Time prev_corrected_time;
 
-		uint32_t i2c_read_status_error_count; 
-		uint32_t i2c_read_status_checksum_error_count;
+		uint32_t i2c_read_status_error_count = 0;
+		uint32_t i2c_read_status_checksum_error_count = 0;
 
 		string sys_status_str = "";
 		string power_status_str = "";
@@ -637,8 +638,9 @@ class ROSRider : public rclcpp::Node {
 
 					auto joint_states = sensor_msgs::msg::JointState();
 
-					float left_wheel_position = ((encoder_left % PULSE_PER_REV) / (PULSE_PER_REV * 1.0f)) * 2.0f * MATHPI;
-		            float right_wheel_position = ((encoder_right % PULSE_PER_REV) / (PULSE_PER_REV * 1.0f)) * 2.0f * MATHPI;
+					// signed counts: below 0 the unsigned count wraps at 2^32, which is not a whole number of turns
+					float left_wheel_position = (((int32_t) encoder_left % PULSE_PER_REV) / (PULSE_PER_REV * 1.0f)) * 2.0f * MATHPI;
+		            float right_wheel_position = (((int32_t) encoder_right % PULSE_PER_REV) / (PULSE_PER_REV * 1.0f)) * 2.0f * MATHPI;
 		       
 		            joint_states.header.stamp = corrected_time;
 		            joint_states.name = { "wheel_left_joint", "wheel_right_joint" };
@@ -820,149 +822,88 @@ class ROSRider : public rclcpp::Node {
 			}
 		}
 
-		uint8_t update_parameter(int fd, uint8_t address) {
-            // write parameter
-			uint8_t rw = I2C_RW_Block(fd, address, I2C_SMBUS_WRITE, 8, override_buffer);
-			rclcpp::sleep_for(1ms);
-		    return rw;
+		// Sends one parameter and returns the board's answer (UPDATE_*), or UPDATE_NO_ANSWER.
+		// packet: [index, 0, 0, D1, D2, D3, D4, CHECKSUM]
+		// answer: [register, reboot, crc of the packet as the board got it, UPDATE_*], cleared by reading it.
+		// The last byte alone says nothing: an answer read too early is all zeros, which looks like UPDATE_SUCCESS,
+		// and an errno can look like an answer (EBUSY is 0x10, UPDATE_UNCHANGED). So the answer counts only when its
+		// register and crc are those of this packet and its result is a known one. Anything else: send it again.
+		uint8_t send_param(uint8_t address, uint8_t param_index, const uint8_t (&data)[4]) {
+
+			unsigned char packet[8] = { param_index, 0, 0, data[0], data[1], data[2], data[3], 0 };
+			packet[7] = crc8ccitt(packet, 7);
+
+			unsigned char answer[4] = {0};
+			uint8_t error = 0;
+
+			for(int attempt = 0; attempt < PARAM_SEND_TRIES; attempt++) {
+
+				error = I2C_RW_Block(fd, address, I2C_SMBUS_WRITE, 8, packet);
+				rclcpp::sleep_for(1ms);
+				if(error != 0) { continue; }
+
+				for(int wait = 0; wait < PARAM_ANSWER_READS; wait++) {
+
+					error = I2C_RW_Block(fd, 0xB0, I2C_SMBUS_READ, 4, answer);
+					rclcpp::sleep_for(1ms);
+					if(error != 0) { break; }
+
+					if(answer[0] == 0 && answer[1] == 0 && answer[2] == 0 && answer[3] == 0) { continue; }      // not ready yet
+
+					if(answer[0] == address && answer[2] == packet[7] && known_result(answer[3])) {
+						// sent again after a lost answer: the first one may have changed it
+						if(attempt > 0 && answer[3] == UPDATE_UNCHANGED) { return UPDATE_SUCCESS; }
+						return answer[3];
+					}
+					break;
+				}
+
+				RCLCPP_WARN(this->get_logger(), "Parameter register 0x%02X index %d: no valid answer [%02X %02X %02X %02X], %s, try %d of %d",
+				            address, param_index, answer[0], answer[1], answer[2], answer[3],
+				            error ? strerror(error) : "read ok", attempt + 1, PARAM_SEND_TRIES);
+			}
+
+			return UPDATE_NO_ANSWER;
 		}
 
-		uint8_t read_parameter_result(int fd) {
-            // read result
-		    uint8_t rd = I2C_RW_Block(fd, 0xB0, I2C_SMBUS_READ, 4, param_result_buffer);
-		    rclcpp::sleep_for(1ms);
-		    return rd;
+		static bool known_result(uint8_t result) {
+			switch(result) {
+				case UPDATE_SUCCESS:
+				case UPDATE_UNCHANGED:
+				case UPDATE_WR_ERROR:
+				case UPDATE_DENIED:
+				case UPDATE_FP_ERROR:
+				case UPDATE_MOD_STATE:
+					return true;
+				default:                    // UPDATE_CHECKSUM too: the board got a damaged packet
+					return false;
+			}
 		}
-
-		// packet: [index, 0, 0, D1, D2, D3, D3, CHECKSUM]
 
 		uint8_t send_uint8_param(uint8_t param_index, uint8_t p_uint8) {
-
-		    memset(override_buffer, 0, sizeof(override_buffer));
-
-			override_buffer[0] = param_index;                                               // first byte is param_index
-			override_buffer[1] = 0;
-			override_buffer[2] = 0;
-
-			override_buffer[3] = p_uint8;                                                   // we put uint8 value in buffer[3]
-			override_buffer[7] = crc8ccitt(override_buffer, 7);			                    // calculate crc
-
-			uint8_t RW = update_parameter(fd, EEPROM_WRITE_UINT8);                          // update parameter
-
-			if( RW == 0 ) {
-			    uint8_t RD = read_parameter_result(fd);
-			    if( RD == 0 ) { return param_result_buffer[3]; } else { return RD; }
-			} else { return RW; }
-
+			return send_param(EEPROM_WRITE_UINT8, param_index, { p_uint8, 0, 0, 0 });
 		}
 
 		uint8_t send_uint16_param(uint8_t param_index, uint16_t p_uint16) {
-
-		    memset(override_buffer, 0, sizeof(override_buffer));
-
-			override_buffer[0] = param_index;                                               // first byte is param_index
-			override_buffer[1] = 0;
-			override_buffer[2] = 0;
-
-            override_buffer[3] = (uint8_t) (p_uint16 & 0xFF);                               // LSB
-            override_buffer[4] = (uint8_t) ((p_uint16 >> 8) & 0xFF);                        // MSB
-			override_buffer[7] = crc8ccitt(override_buffer, 7);                             // calculate crc
-
-			uint8_t RW = update_parameter(fd, EEPROM_WRITE_UINT16);
-
-			if( RW == 0 ) {
-			    uint8_t RD = read_parameter_result(fd);
-			    if( RD == 0 ) { return param_result_buffer[3]; } else { return RD; }
-			} else { return RW; }
-
+			return send_param(EEPROM_WRITE_UINT16, param_index, { (uint8_t) p_uint16, (uint8_t) (p_uint16 >> 8), 0, 0 });
 		}
 
 		uint8_t send_uint32_param(uint8_t param_index, uint32_t p_uint32) {
-
-		    memset(override_buffer, 0, sizeof(override_buffer));
-
-			override_buffer[0] = param_index;                                               // first byte is param_index
-			override_buffer[1] = 0;
-			override_buffer[2] = 0;
-
-            override_buffer[3] = (uint8_t) (p_uint32 & 0xFF);                               // LSB
-            override_buffer[4] = (uint8_t) ((p_uint32 >> 8) & 0xFF);
-            override_buffer[5] = (uint8_t) ((p_uint32 >> 16) & 0xFF);
-            override_buffer[6] = (uint8_t) ((p_uint32 >> 24) & 0xFF);                       // MSB
-			override_buffer[7] = crc8ccitt(override_buffer, 7);                             // calculate crc
-
-			uint8_t RW = update_parameter(fd, EEPROM_WRITE_UINT32);
-
-			if( RW == 0 ) {
-			    uint8_t RD = read_parameter_result(fd);
-			    if( RD == 0 ) { return param_result_buffer[3]; } else { return RD; }
-			} else { return RW; }
-
+			return send_param(EEPROM_WRITE_UINT32, param_index,
+			                  { (uint8_t) p_uint32, (uint8_t) (p_uint32 >> 8), (uint8_t) (p_uint32 >> 16), (uint8_t) (p_uint32 >> 24) });
 		}
 
 		uint8_t send_int16_param(uint8_t param_index, int16_t p_int16) {
-
-		    memset(override_buffer, 0, sizeof(override_buffer));
-
-			override_buffer[0] = param_index;                                               // first byte is param_index
-			override_buffer[1] = 0;
-			override_buffer[2] = 0;
-
-            override_buffer[3] = (uint8_t) (p_int16 & 0xFF);                                // LSB
-            override_buffer[4] = (uint8_t) ((p_int16 >> 8) & 0xFF);                         // MSB
-			override_buffer[7] = crc8ccitt(override_buffer, 7);                             // calculate crc
-
-			uint8_t RW = update_parameter(fd, EEPROM_WRITE_INT16);
-
-			if( RW == 0 ) {
-			    uint8_t RD = read_parameter_result(fd);
-			    if( RD == 0 ) { return param_result_buffer[3]; } else { return RD; }
-			} else { return RW; }
-
+			return send_param(EEPROM_WRITE_INT16, param_index, { (uint8_t) p_int16, (uint8_t) (p_int16 >> 8), 0, 0 });
 		}
 
 		uint8_t send_float_param(uint8_t param_index, double p_float) {
-
-		    memset(override_buffer, 0, sizeof(override_buffer));
-
-			override_buffer[0] = param_index;                                               // first byte is param_index
-			override_buffer[1] = 0;
-			override_buffer[2] = 0;
-
-			f.f32 = (float) p_float;                                                        // next four bytes are float
-			override_buffer[3] = f.ui8[0];
-			override_buffer[4] = f.ui8[1];
-			override_buffer[5] = f.ui8[2];
-			override_buffer[6] = f.ui8[3];
-			override_buffer[7] = crc8ccitt(override_buffer, 7);                             // calculate crc
-
-			uint8_t RW = update_parameter(fd, EEPROM_WRITE_FLOAT);
-
-			if( RW == 0 ) {
-			    uint8_t RD = read_parameter_result(fd);
-			    if( RD == 0 ) { return param_result_buffer[3]; } else { return RD; }
-			} else { return RW; }
-
+			f.f32 = (float) p_float;
+			return send_param(EEPROM_WRITE_FLOAT, param_index, f.ui8);
 		}
 
 		uint8_t send_bool_param(uint8_t param_index, bool p_bool) {
-
-		    memset(override_buffer, 0, sizeof(override_buffer));
-
-			override_buffer[0] = param_index;                                               // first byte is param_index
-			override_buffer[1] = 0;
-			override_buffer[2] = 0;
-
-			override_buffer[3] = (p_bool ? 1 : 0);                                          // bool value
-			override_buffer[7] = crc8ccitt(override_buffer, 7);                             // calculate crc
-
-			uint8_t RW = update_parameter(fd, EEPROM_WRITE_BOOL);
-
-			if( RW == 0 ) {
-			    uint8_t RD = read_parameter_result(fd);
-			    if( RD == 0 ) { return param_result_buffer[3]; } else { return RD; }
-			} else { return RW; }
-
+			return send_param(EEPROM_WRITE_BOOL, param_index, { (uint8_t) (p_bool ? 1 : 0), 0, 0, 0 });
 		}
 
 	    void process_parameter_result(ParameterResult &cumulative_result,
@@ -1009,7 +950,7 @@ class ROSRider : public rclcpp::Node {
                     break;
 
                 default:
-                    RCLCPP_ERROR(this->get_logger(), "%s: %s, Parameter i2c_write_result[3]: %d", names[index], value, send_result);
+                    RCLCPP_ERROR(this->get_logger(), "%s: %s, no valid answer from the board (%d)", names[index], value, send_result);
                     cumulative_result.default_error_count++;
                     break;
 

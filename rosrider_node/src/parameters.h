@@ -8,6 +8,7 @@
 #define    UPDATE_DENIED 0x30
 #define  UPDATE_FP_ERROR 0x40
 #define UPDATE_MOD_STATE 0x41
+#define UPDATE_NO_ANSWER 0xFF                               // node only: the board gave no valid answer
 #define    UPDATE_REBOOT 0x80                               // notice: this is returned in write result array
 
 // parameter types, or addresses
