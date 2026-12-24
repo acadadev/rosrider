@@ -12,6 +12,7 @@ The node logs the board's status by name whenever it changes:
 | `BAT_VOLTS_LOW` | Battery below the limit, motors off | Charge or change the battery |
 | `BAT_CUTOFF` | Battery empty, the board powers off in 2 s | Charge the battery |
 | `INA219_FAULT` | No battery reading for 1 s, motors off | Check the board, then reset it: restarting the node is not enough |
+| `INITIAL_UPDATE_ERROR` | A stored parameter was refused at boot, motors off | Correct it in the yaml and restart the node: it writes the value and resets the board |
 | `WATCHDOG_RESET` | The board's program had stopped, and it reset itself | It runs again: keep the log |
 | `CMD_TIMEOUT` | No speed command | Normal when idle |
 

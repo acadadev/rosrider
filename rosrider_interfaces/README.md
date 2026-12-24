@@ -75,7 +75,7 @@ the condition named. The node logs the same names whenever the byte changes.
 | b4  | 0x10  | WATCHDOG_RESET       | The board's program had stopped and it reset itself           | run    |
 | b3  | 0x08  | LAST_OFF_BAT_CUTOFF  | The last power-off was a battery cutoff                       | run    |
 | b2  | 0x04  | INA219_FAULT         | No battery reading for 1 s: motors off until a board reset    | off    |
-| b1  | 0x02  | INITIAL_UPDATE_ERROR | A stored parameter was refused at boot                        | run    |
+| b1  | 0x02  | INITIAL_UPDATE_ERROR | A stored parameter was refused at boot: motors off until fixed | off    |
 | b0  | 0x01  | EEPROM_WRITE_ERROR   | The last EEPROM write failed                                  | run    |
 
 ### Documentation
