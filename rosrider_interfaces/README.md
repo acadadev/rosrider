@@ -72,6 +72,10 @@ an EEPROM write failure `b0=1`, or the necessity of a system restart `b6=1`
 |-----|----------------------------|-----------------------------------------------|
 | b7  | 	EPROM_INIT_OK = 0         | If 1, EEPROM has failed during initialization |
 | b6  | 	RESTART_REQUIRED = 1      | System Restart required                       |
+| b5  | BAT_CUTOFF = 1             | Battery below the cutoff, the board powers off |
+| b4  | WATCHDOG_RESET = 1         | The last reset was the watchdog               |
+| b3  | LAST_OFF_CUTOFF = 1        | The last power-off was a battery cutoff       |
+| b2  | INA219_FAULT = 1           | No battery reading for 1 s: motors off until a board reset |
 | b1  | INITIAL_UPDATE_ERROR = 1   | Inital update error. Reset to factory values  |
 | b0  | 	EEPROM_WRITE_WRITE_OK = 0 | If 1, EEPROM write operation failed           |
 

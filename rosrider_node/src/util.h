@@ -38,12 +38,13 @@ inline void print_sys_status(rclcpp::Logger logger, uint8_t sys_status) {
     if (sys_status & 0x20) status_str += "BAT_CUTOFF_POWERING_OFF | ";
     if (sys_status & 0x10) status_str += "WATCHDOG_RESET | ";
     if (sys_status & 0x08) status_str += "LAST_OFF_BAT_CUTOFF | ";
+    if (sys_status & 0x04) status_str += "INA219_FAULT_MOTORS_OFF_UNTIL_RESET | ";
     if (sys_status & 0x02) status_str += "INITIAL_UPDATE_ERROR | ";
     if (sys_status & 0x01) status_str += "EEPROM_WRITE_I2C_ERROR | ";
 
     status_str += std::to_string(sys_status);
 
-    if (sys_status & 0x38) {    // battery cutoff, watchdog reset, last power-off was a battery cutoff
+    if (sys_status & 0x3C) {    // battery cutoff, watchdog reset, last power-off was a battery cutoff, INA219 fault
         RCLCPP_WARN(logger, "%s", status_str.c_str());
     } else {
         RCLCPP_INFO(logger, "%s", status_str.c_str());
