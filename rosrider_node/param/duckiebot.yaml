@@ -7,7 +7,7 @@
     # PWM config
     PWM_DIV: 16
     PWM_SCALE: 256
-    PWM_FRQ: 400
+    PWM_FRQ: 500       # the PWM and the current loop run at twice this: 1 kHz (was 400, 800 Hz, until 2026-12-25)
     # MOTOR config
     GEAR_RATIO: 45.0
     ENCODER_PPR: 12
@@ -47,11 +47,11 @@
     EB_FF_LIMIT: 12.0
     SCV_OMEGA_THRESHOLD: 0.05
     SCV_LATCH_THRESHOLD: 2.0
-    # dead zones, PWM; in cascaded mode the inner loop's constant drop (driver, brushes), profiled 2026-12-18 (were 12)
-    LEFT_FORWARD_DEADZONE: 19
-    LEFT_REVERSE_DEADZONE: 19
-    RIGHT_FORWARD_DEADZONE: 20
-    RIGHT_REVERSE_DEADZONE: 22
+    # dead zones, PWM: for the simple mode only (CASCADED False), the current loop does not use them
+    LEFT_FORWARD_DEADZONE: 0
+    LEFT_REVERSE_DEADZONE: 0
+    RIGHT_FORWARD_DEADZONE: 0
+    RIGHT_REVERSE_DEADZONE: 0
     # electrical limits
     MAIN_AMP_LIMIT: 2.8
     BAT_VOLTS_HIGH: 15.0
