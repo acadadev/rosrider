@@ -16,10 +16,10 @@
     MAX_RPM: 140.0
     # PID config
     UPPER_LIMIT: 240
-    LEFT_KP: 6.0 # 2026-12-18: back to 6 after floor loops (KP 1: wheels 300-350 ms late, KP 3: 150-250, KP 5: 100-150)
+    LEFT_KP: 9.0 # floor laps 2026-12-25, with OMEGA_FILTER_TYPE 5: 6 steers 200 ms late, 9 100 ms, 12 50 ms but the wheels twitch in turns on the spot
     LEFT_KI: 12.0 # was 4.0 until 2026-12-18
     LEFT_KD: 0.0
-    RIGHT_KP: 6.0
+    RIGHT_KP: 9.0
     RIGHT_KI: 12.0 # was 4.0 until 2026-12-18
     RIGHT_KD: 0.0
     K_FB_WINDUP: 0.5
@@ -91,7 +91,7 @@
     CURRENT_OMEGA_FILTER: True
     CURRENT_FILTERED: False # the current loop uses each reading as it is (True: the filtered current). protection and status stay filtered
     # filter configs
-    OMEGA_FILTER_TYPE: 1
+    OMEGA_FILTER_TYPE: 5 # biquad 4 Hz, for UPDATE_RATE 20 only: 50 ms late (1, EWMA4: 150). both wheels start a turn on the spot together
     CURRENT_FILTER_TYPE: 3
     # synchronization
     # experimental
