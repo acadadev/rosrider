@@ -380,6 +380,7 @@ class ROSRider : public rclcpp::Node {
 	   
 	     int8_t enc_dir_left;
 	     int8_t enc_dir_right;
+	     bool usb_connected = false;
 
 	    int16_t phase_error;
 	    uint8_t packet_seq;
@@ -497,8 +498,15 @@ class ROSRider : public rclcpp::Node {
 				encoder_right = status_buffer[7] + (status_buffer[6] << 8) + (status_buffer[5] << 16) + (status_buffer[4] << 24);
 
 				// get encoder directions
-				enc_dir_left = (status_buffer[24] & 0x0F) - 1;
-	            enc_dir_right = ((status_buffer[24] & 0xF0) >> 4) - 1;
+				enc_dir_left = (status_buffer[24] & 0x03) - 1;
+	            enc_dir_right = ((status_buffer[24] & 0x30) >> 4) - 1;
+
+				// bit 3: a USB cable is plugged into the board (firmware from 2026-12-25)
+				bool usb_now = status_buffer[24] & 0x08;
+				if(usb_now != usb_connected) {
+					usb_connected = usb_now;
+					RCLCPP_INFO(this->get_logger(), "%s", usb_now ? "USB cable plugged into the board: it does not go to sleep until it is pulled" : "USB cable pulled from the board");
+				}
 
 				// velocity time base: the board's own update period, times the updates since the last
 				// good packet. The encoder counts are cumulative, so a lost packet's travel is in this
