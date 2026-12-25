@@ -7,7 +7,7 @@
     # PWM config
     PWM_DIV: 16
     PWM_SCALE: 256
-    PWM_FRQ: 1000
+    PWM_FRQ: 1000 # Hz, the real frequency since the firmware of 2026-12-26 (the old one ran at twice the value)
     # MOTOR config
     GEAR_RATIO: 65.0
     ENCODER_PPR: 48
@@ -28,7 +28,7 @@
     # cascaded loop settings
     INNER_LIMIT: 240
     CURRENT_KP: 8.0
-    CURRENT_KI: 6.0
+    CURRENT_KI: 12.0 # PWM per amp and ms with the new firmware, the same strength as 6.0 on the old one
     CURRENT_MULTIPLIER_LEFT: 4.8
     CURRENT_MULTIPLIER_RIGHT: 4.8
     CURRENT_OMEGA_K_LEFT: -1.2
@@ -54,7 +54,7 @@
     # electrical limits
     MAIN_AMP_LIMIT: 3.6
     BAT_VOLTS_HIGH: 15.0
-    BAT_VOLTS_LOW: 6.0
+    BAT_VOLTS_LOW: 9.9 # 3.3 V per cell: below it the motors stop. the new firmware refuses 6.0
     LEFT_AMP_LIMIT: 2.4
     RIGHT_AMP_LIMIT: 2.4
     INA219_CAL: 8192
@@ -92,7 +92,7 @@
     CURRENT_FILTER_TYPE: 3
     # synchronization
     # experimental
-    CROSS_KP: 4.0
+    CROSS_KP: 8.9 # same units as KP with the new firmware, the same strength as 4.0 on the old one
     CROSS_K_LEFT: 1.0
     CROSS_K_RIGHT: 1.0
     # topic parameters
