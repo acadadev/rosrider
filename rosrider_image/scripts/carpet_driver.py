@@ -23,6 +23,18 @@ the wheels' heading, logged, until it comes back. Unchanged either way: the
 calibrations measure the wheels' own odometry, and map -> odom is to rosrider_node's
 odom frame (the wheels'). Default: imu_topic '' (the wheels alone, as before).
 
+Two checks before setting off (start, dock and calibrate from IDLE), each logged:
+  gyro    with imu_topic: standing, the IMU must not show a turn of more than
+          gyro_still_max_dps (2 deg/s; 0 = no check). Its zero can be taken while the robot
+          is being moved (2026-12-25: 17 deg/s at rest, and the robot left the carpet). It
+          needs about 1.5 s of standing still; no IMU data is no reason to refuse, the
+          wheels' heading is used then. Checked only before setting off, not on the way.
+  motors  the board must not hold the motors off: battery low or too high, a fuse, a fault
+          (power_status and system_status on diagnostics_topic, /rosrider/diagnostics,
+          from rosrider_node; no message yet, as in the simulation, or '': no check). The
+          same on the way: the driver goes IDLE and waits for a new start, else the robot
+          would set off by itself when a low battery recovers a little with the motors off.
+
 Carpet lanes (right-hand traffic): clockwise = inner lane, counterclockwise = outer lane.
 
   boot    parked on dock spot start_spot, nose north (to the spur): until the first tag
@@ -161,11 +173,26 @@ from rclpy.parameter import Parameter
 from rclpy.parameter_client import AsyncParameterClient
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
+from rosrider_interfaces.msg import Diagnostics
 from std_msgs.msg import String
 from tf2_ros import TransformBroadcaster
 
-from carpet_fusion import Fusion, GyroOdom, compose, hist_at, inverse, map_odom_tf, wrap, yaw_of   # same dir
+from carpet_fusion import Fusion, GyroCheck, GyroOdom, compose, hist_at, inverse, map_odom_tf, wrap, yaw_of   # same dir
 from events_executor import executor_for
+
+# the status bits with which the board holds the motors off (rosrider_interfaces README; the
+# firmware's motors_disabled). Not CMD_TIMEOUT, power 0x80: always set while nothing drives
+POWER_OFF = {0x02: 'battery low', 0x04: 'battery voltage too high', 0x08: 'main fuse',
+             0x10: 'left motor fuse', 0x20: 'right motor fuse', 0x40: 'power bad'}
+SYSTEM_OFF = {0x80: 'EEPROM error', 0x40: 'board needs a restart', 0x20: 'battery empty, powering off',
+              0x04: 'no battery reading, board reset needed', 0x02: 'a board parameter was refused'}
+
+
+def motors_off(power, system):
+    '''Why the board holds the motors off, or None.'''
+    why = ([n for bit, n in POWER_OFF.items() if power & bit] +
+           [n for bit, n in SYSTEM_OFF.items() if system & bit])
+    return ', '.join(why) or None
 
 
 def spin_turned(fix_t, fix_yaw, odo_t, odo_cum):
@@ -379,6 +406,10 @@ class CarpetDriver(Node):
         self.imu_yaw = p('imu_yaw', 'orientation')       # orientation (the IMU's filter) or gyro
         self.gyro = GyroOdom(p('imu_timeout_sec', 0.5)) if self.imu_topic else None
         self.gyro_stale = True                           # for the log: when it changes
+        self.gyro_check = GyroCheck()
+        self.gyro_max = p('gyro_still_max_dps', 2.0)     # standing, deg/s; more: no start. 0 = no check
+        self.gyro_was_bad = False                        # for the log: when it changes
+        self.board_off = None                            # why the board holds the motors off
         # (t, (x, y, yaw)) /odom as it came; long enough for a whole trim run (the mat's top
         # lane at calibrate_speed: about 16 s), 37 s at UPDATE_RATE 32
         self.wheel_hist = collections.deque(maxlen=1200)
@@ -459,6 +490,9 @@ class CarpetDriver(Node):
         if self.gyro is not None:
             self.create_subscription(Imu, self.imu_topic, self.on_imu, 100)
             self.get_logger().info(f'waiting for {self.imu_topic}: heading from the wheels until it comes')
+        diag_topic = p('diagnostics_topic', '/rosrider/diagnostics')   # '' = no check of the board
+        if diag_topic:
+            self.create_subscription(Diagnostics, diag_topic, self.on_diagnostics, 10)
         self.create_subscription(PoseWithCovarianceStamped, p('pose_topic', 'carpet_pose'),
                                  self.on_fix, 20)
         self.create_subscription(String, p('command_topic', 'card/command'), self.on_command, 10)
@@ -523,6 +557,45 @@ class CarpetDriver(Node):
         t = Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
         yaw = yaw_of(msg.orientation) if self.imu_yaw == 'orientation' else None
         self.gyro.add_imu(t, yaw, msg.angular_velocity.z)
+        self.gyro_check.add_imu(t, yaw, msg.angular_velocity.z)
+        bad = self.gyro_bad()
+        if bad != self.gyro_was_bad:
+            self.gyro_was_bad = bad
+            if bad:                                      # (one severity per log call)
+                self.get_logger().error(f'{self.gyro_says()}: not setting off like this. Leave the robot '
+                                        'still; if it stays, restart the IMU with the robot standing')
+            else:
+                self.get_logger().info(f'{self.gyro_says()}: good')
+
+    def gyro_bad(self):
+        return self.gyro_max > 0 and self.gyro_check.rate is not None and \
+            abs(math.degrees(self.gyro_check.rate)) > self.gyro_max
+
+    def gyro_says(self):
+        return f'{self.imu_topic} shows {math.degrees(self.gyro_check.rate):+.1f} deg/s standing still'
+
+    def on_diagnostics(self, msg):
+        why = motors_off(msg.power_status, msg.system_status)
+        if why != self.board_off:
+            self.board_off = why
+            if why:
+                self.get_logger().error(f'the board holds the motors off: {why} ({msg.bus_voltage:.1f} V)')
+            else:
+                self.get_logger().info(f'the board lets the motors run again ({msg.bus_voltage:.1f} V)')
+        if why:
+            self.bw_asked = None                         # nor start a calibration later
+            if self.state != 'IDLE':
+                self.go_idle(f'motors off: {why}')
+
+    def not_ready(self):
+        '''Why the robot may not set off now, or None.'''
+        if self.board_off:
+            return f'the board holds the motors off: {self.board_off}'
+        if self.gyro is None or self.gyro_max <= 0 or not self.gyro.fresh(self.now()):
+            return None                                  # no IMU: the wheels' heading
+        if self.gyro_check.rate is None:
+            return 'gyro not checked yet, it takes about 2 s of standing still'
+        return self.gyro_says() if self.gyro_bad() else None
 
     def on_odom(self, msg):
         q = msg.pose.pose
@@ -532,6 +605,7 @@ class CarpetDriver(Node):
         self.wheel_hist.append((t, wheels))
         tw = msg.twist.twist
         self.odom_v, self.odom_w = tw.linear.x, tw.angular.z
+        self.gyro_check.add_wheels(t, tw.linear.x, tw.angular.z)
         if self.gyro is None:
             self.fusion.add_odom(t, wheels)
         else:
@@ -601,6 +675,12 @@ class CarpetDriver(Node):
 
     def on_command(self, msg):
         word = msg.data.strip()
+        if self.state == 'IDLE' and word.startswith(('start', 'dock', 'calibrate_')):
+            why = self.not_ready()
+            if why:
+                self.get_logger().warn(f'{word}: not setting off: {why}')
+                self.publish_state()
+                return
         if word == 'start':
             if self.state == 'IDLE':
                 self.start()
@@ -1260,7 +1340,7 @@ class CarpetDriver(Node):
             self.dock(n)
 
     def tick(self):
-        if self.pending_start and self.pose() is not None:
+        if self.pending_start and self.pose() is not None and self.not_ready() is None:
             self.pending_start = False
             self.start()
         pose = self.pose()
@@ -1429,6 +1509,7 @@ class CarpetDriver(Node):
             'fix_alpha': 'fix_alpha', 'fix_alpha_still': 'fix_alpha_still',
             'pivot_w_min': 'pivot_w_min', 'pivot_lead_sec': 'pivot_lead',
             'pivot_settle_sec': 'pivot_settle', 'pivot_kp': 'pivot_kp',
+            'gyro_still_max_dps': 'gyro_max',
             'wheel_speed_max': 'wheel_v_max', 'corner_headroom': 'corner_headroom'}
 
     def on_set_params(self, params):
@@ -1485,7 +1566,7 @@ class CarpetDriver(Node):
     def go_idle(self, why):
         if self.state != 'IDLE':
             self.get_logger().info(f'IDLE: {why}')
-        if why.startswith('no tag fix'):                 # lost: calibration off
+        if why.startswith(('no tag fix', 'motors off')):  # lost, or no motors: calibration off
             self.cal_pending, self.cal, self.cal_deferred = False, None, False
         self.state, self.legs, self.leg, self.dock_next = 'IDLE', [], None, None
         for lock in self.locks.values():

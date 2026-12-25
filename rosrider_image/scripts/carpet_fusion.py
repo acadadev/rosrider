@@ -135,6 +135,48 @@ class GyroOdom:
         return self.pose_now
 
 
+class GyroCheck:
+    '''Is the gyro at rest when the robot is? An IMU whose zero was taken while it was being
+    moved reports a turn that is not there, and GyroOdom then turns the pose all the time.
+
+    add_wheels and add_imu as for GyroOdom, with the wheels' own speeds. Once the wheels have
+    stood for settle_sec, rate is the turn rate (rad/s) the IMU shows over the last window_sec:
+    the larger of the gyro's mean and the drift of its yaw (yaw None: the gyro's alone). It
+    keeps the last measurement while the robot drives; None until the first one. Somebody
+    turning the robot by hand shows up too, and is gone window_sec after they stop.'''
+
+    def __init__(self, settle_sec=0.5, window_sec=1.0):
+        self.settle, self.window = settle_sec, window_sec
+        self.still_since = None
+        self.samples = collections.deque()               # (t, yaw or None, w), standing
+        self.rate = None
+
+    def add_wheels(self, t, v, w):
+        if abs(v) > 0.01 or abs(w) > 0.05:
+            self.still_since = None
+            self.samples.clear()
+        elif self.still_since is None:
+            self.still_since = t
+
+    def add_imu(self, t, yaw, w):
+        if self.still_since is None or t < self.still_since + self.settle:
+            return
+        s = self.samples
+        if s and (t <= s[-1][0] or t - s[-1][0] > self.window / 2):
+            s.clear()                                    # the clock jumped, or data was missing
+        s.append((t, yaw, w))
+        while t - s[0][0] > self.window:
+            s.popleft()
+        span = t - s[0][0]
+        if span < 0.8 * self.window:
+            return
+        rate = sum(x[2] for x in s) / len(s)
+        if yaw is not None and s[0][1] is not None:
+            drift = wrap(yaw - s[0][1]) / span
+            rate = drift if abs(drift) > abs(rate) else rate
+        self.rate = rate
+
+
 class Fusion:
     '''map <- odom correction from tag fixes, odometry in between. Poses are (x, y, yaw).'''
 
