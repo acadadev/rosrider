@@ -109,7 +109,7 @@
     PUB_ODOMETRY: True
     PUB_JOINTS: True
     PUB_DIAGNOSTICS: True
-    ROS2RPI_CONFIG: 0x00 # was 0x0F until 2026-12-17: >0 makes rosrider_node hibernate the board and turn the hat off on shutdown (a restart left the board asleep, I2C bus hung); options 0x00 # 0x0F # 0x33
+    ROS2RPI_CONFIG: 0x0F # node turns the board on at start; on stop it hibernates the board and turns the hat off. Restart by hand: stop, wait 3 s, start. 0x00 for firmware work # 0x00 # 0x0F # 0x33
     I2C_ADDRESS: 0x3c
     DEBUG: False
     RTC_TRIM: 0x7FFF
