@@ -90,6 +90,7 @@
     SCV_FILTERED_OMEGA: True
     CURRENT_OMEGA_FILTER: True
     CURRENT_FILTERED: False # the current loop uses each reading as it is (True: the filtered current). protection and status stay filtered
+    GENTLE_BRAKING: False # True: light braking lowers the PWM instead of going to PWM 0 (tested on the jack only, 2026-12-25)
     # filter configs
     OMEGA_FILTER_TYPE: 5 # biquad 4 Hz, for UPDATE_RATE 20 only: 50 ms late (1, EWMA4: 150). both wheels start a turn on the spot together
     CURRENT_FILTER_TYPE: 3
