@@ -96,7 +96,7 @@
     CURRENT_FILTER_TYPE: 3
     # synchronization
     # experimental
-    CROSS_KP: 16.0
+    CROSS_KP: 2.0 # same units as KP since the firmware of 2026-12-25 (was 16.0). adds to KP for the difference between the wheels
     CROSS_K_LEFT: 1.0
     CROSS_K_RIGHT: 1.0
     # topic parameters
