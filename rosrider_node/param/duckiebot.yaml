@@ -89,6 +89,7 @@
     PID_FILTERED_OMEGA: True
     SCV_FILTERED_OMEGA: True
     CURRENT_OMEGA_FILTER: True
+    CURRENT_FILTERED: True # the current loop uses the filtered current; False: each reading as it is. protection and status stay filtered
     # filter configs
     OMEGA_FILTER_TYPE: 1
     CURRENT_FILTER_TYPE: 3

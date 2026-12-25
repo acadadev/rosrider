@@ -188,6 +188,7 @@
 #define DEFAULT_PID_USE_OMEGA_FILTER false
 #define DEFAULT_SCV_USE_OMEGA_FILTER false
 #define DEFAULT_CURRENT_OMEGA_FILTER false
+#define DEFAULT_CURRENT_FILTERED true
 
 #define PARAM_ADC_SYNC 0
 #define PARAM_CASCADED 1
@@ -202,13 +203,14 @@
 #define PARAM_PID_USE_OMEGA_FILTER 10
 #define PARAM_SCV_USE_OMEGA_FILTER 11
 #define PARAM_CURRENT_OMEGA_FILTER 12
+#define PARAM_CURRENT_FILTERED 13
 
 #define SIZE_PARAMS_UINT8 10
 #define SIZE_PARAMS_UINT16 8
 #define SIZE_PARAMS_UINT32 1
 #define SIZE_PARAMS_INT16 6
 #define SIZE_PARAMS_FLOAT 42
-#define SIZE_PARAMS_BOOL 13
+#define SIZE_PARAMS_BOOL 14
 
 // uint8 array
 uint8_t params_uint8[SIZE_PARAMS_UINT8] = {
@@ -382,7 +384,8 @@ bool params_bool[SIZE_PARAMS_BOOL] = { DEFAULT_ADC_SYNC,
                                        DEFAULT_CROSS_COUPLED_CONTROL,
                                        DEFAULT_PID_USE_OMEGA_FILTER,
                                        DEFAULT_SCV_USE_OMEGA_FILTER,
-                                       DEFAULT_CURRENT_OMEGA_FILTER };
+                                       DEFAULT_CURRENT_OMEGA_FILTER,
+                                       DEFAULT_CURRENT_FILTERED };
 
 const char *names_bool[] = { "ADC_SYNC",
                              "CASCADED",
@@ -396,7 +399,8 @@ const char *names_bool[] = { "ADC_SYNC",
                              "CROSS_COUPLED_CONTROL",
                              "PID_FILTERED_OMEGA",
                              "SCV_FILTERED_OMEGA",
-                             "CURRENT_OMEGA_FILTER" };
+                             "CURRENT_OMEGA_FILTER",
+                             "CURRENT_FILTERED" };
 
 // calculated parameters
 
@@ -519,6 +523,7 @@ const std::map<std::string, ParamMetadata> ParamMap = {
     {"PID_FILTERED_OMEGA",      { CParamDataType::C_TYPE_BOOL,  PARAM_PID_USE_OMEGA_FILTER } },
     {"SCV_FILTERED_OMEGA",      { CParamDataType::C_TYPE_BOOL,  PARAM_SCV_USE_OMEGA_FILTER } },
     {"CURRENT_OMEGA_FILTER",    { CParamDataType::C_TYPE_BOOL,  PARAM_CURRENT_OMEGA_FILTER } },
+    {"CURRENT_FILTERED",        { CParamDataType::C_TYPE_BOOL,  PARAM_CURRENT_FILTERED } },
 };
 
 const ParamMetadata* get_param_metadata(const std::string& param_name) {
