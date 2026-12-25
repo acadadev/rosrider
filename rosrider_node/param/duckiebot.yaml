@@ -27,8 +27,8 @@
     K_FF_ACCEL: 0.0 # was 0.08 until 2026-12-18 (0->8 overshoot 112-124% -> 5% on the stand)
     # cascaded loop settings
     INNER_LIMIT: 240
-    CURRENT_KP: 6.0
-    CURRENT_KI: 9.6 # PWM per amp and ms since firmware of 2026-12-24; the same as 12.0 per inner loop run before (1.25 ms each)
+    CURRENT_KP: 60.0 # tuned on the jack 2026-12-25 for CURRENT_FILTERED False; with the filter on use 6.0 and KI 9.6, these would swing
+    CURRENT_KI: 40.0 # PWM per amp and ms
     CURRENT_MULTIPLIER_LEFT: 4.8
     CURRENT_MULTIPLIER_RIGHT: 4.8
     CURRENT_OMEGA_K_LEFT: -1.2
@@ -89,7 +89,7 @@
     PID_FILTERED_OMEGA: True
     SCV_FILTERED_OMEGA: True
     CURRENT_OMEGA_FILTER: True
-    CURRENT_FILTERED: True # the current loop uses the filtered current; False: each reading as it is. protection and status stay filtered
+    CURRENT_FILTERED: False # the current loop uses each reading as it is (True: the filtered current). protection and status stay filtered
     # filter configs
     OMEGA_FILTER_TYPE: 1
     CURRENT_FILTER_TYPE: 3
