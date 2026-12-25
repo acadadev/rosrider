@@ -108,9 +108,11 @@ Build from source with `colcon build --packages-select rosrider_joy`.
 ## Run
 A launch file has been provided which has three arguments which can be changed in the terminal or via your own launch file.
 To configure the node to match your joystick a config file can be used.
-This package only ships `f710` (Logitech F710 in DirectInput mode), which is the default:
+This package ships `f710` (Logitech F710 in DirectInput mode), which is the default, and `ps4`
+(Sony PS4 controller, USB or Bluetooth):
 ````
 ros2 launch rosrider_joy teleop-launch.py
+ros2 launch rosrider_joy teleop-launch.py joy_config:=ps4
 ````
 
 __Note:__ this launch file also launches the `joy` node so do not run it separately.

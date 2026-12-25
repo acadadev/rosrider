@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Acada Robotics and Can Altineller
+#
+# Sony PS4 controller (DualShock 4) on USB or Bluetooth, read by joy_node.
+# Same driving layout as f710.config.yaml: hold L1 to drive, left stick speed, right stick turn.
+# Buttons: 0 cross, 1 circle, 2 triangle, 3 square, 4 L1, 5 R1, 6 L2, 7 R2, 8 Share,
+#          9 Options, 10 PS, 11 L3, 12 R3
+# Axes:    0 left X, 1 left Y, 2 L2 (1.0 when released), 3 right X, 4 right Y,
+#          5 R2 (1.0 when released), 6 d-pad X, 7 d-pad Y
+rosrider_joy_node:
+  ros__parameters:
+    axis_linear:
+      x: 1
+    scale_linear:
+      x: 0.3
+    scale_linear_turbo:
+      x: 0.6
+    axis_angular:
+      yaw: 3
+    scale_angular:
+      yaw: 2.0
+    scale_angular_turbo:
+      yaw: 3.14
+    enable_button: 4          # L1: hold to drive
+    enable_turbo_button: 5    # R1: hold for turbo
+
+    # Cross + circle + triangle + square together toggles unlocked mode (drive without
+    # holding L1).
+    unlock_buttons: [0, 1, 2, 3]
+
+    # The robot's twist_mux listens here. ROS_DOMAIN_ID picks the robot, so there is no
+    # switch button and no robot list as in f710.config.yaml.
+    cmd_vel_topics: ['/cmd_vel_joy']
+
+    # The robot asks for vibration on this (rosrider_interfaces/msg/Rumble).
+    rumble_topics: ['/joy_rumble']
+    # Buzz on unlock (long) and lock (short).
+    rumble_events: true
