@@ -16,11 +16,11 @@
     MAX_RPM: 140.0
     # PID config
     UPPER_LIMIT: 240
-    LEFT_KP: 9.0 # floor laps 2026-12-25, with OMEGA_FILTER_TYPE 5: 6 steers 200 ms late, 9 100 ms, 12 50 ms but the wheels twitch in turns on the spot
-    LEFT_KI: 12.0 # was 4.0 until 2026-12-18
+    LEFT_KP: 10.0 # with the current reading below (ADC_MULTIPHASE False), floor laps 2026-12-25: 10 steers 83 to 91 % of what is asked, 19 swings. With the old reading: 9
+    LEFT_KI: 14.0 # with the old reading: 12
     LEFT_KD: 0.0
-    RIGHT_KP: 9.0
-    RIGHT_KI: 12.0 # was 4.0 until 2026-12-18
+    RIGHT_KP: 10.0
+    RIGHT_KI: 14.0
     RIGHT_KD: 0.0
     K_FB_WINDUP: 0.5
     K_FF_VEL: 0.12
@@ -29,10 +29,10 @@
     INNER_LIMIT: 240
     CURRENT_KP: 60.0 # tuned on the jack 2026-12-25 for CURRENT_FILTERED False; with the filter on use 6.0 and KI 9.6, these would swing
     CURRENT_KI: 40.0 # PWM per amp and ms
-    CURRENT_MULTIPLIER_LEFT: 4.8
-    CURRENT_MULTIPLIER_RIGHT: 4.8
-    CURRENT_OMEGA_K_LEFT: -1.2
-    CURRENT_OMEGA_K_RIGHT: -1.2
+    CURRENT_MULTIPLIER_LEFT: 1.3 # one sample in mid-pulse reads the battery current of the wheel; 1.3 makes it about the motor current. With ADC_MULTIPHASE True: 4.8
+    CURRENT_MULTIPLIER_RIGHT: 1.3
+    CURRENT_OMEGA_K_LEFT: 0.0 # with ADC_MULTIPHASE True: -1.2
+    CURRENT_OMEGA_K_RIGHT: 0.0
     R_ARM: 28.0 # winding resistance, ohm, measured on the coil 2026-12-18 (was 45.0)
     # torque constant
     # V per motor rad/s; the firmware multiplies by GEAR_RATIO since 2026-12-18 (rosrider_smbus profiler_motor.py, R 28)
@@ -57,8 +57,8 @@
     BAT_VOLTS_HIGH: 15.0
     BAT_VOLTS_LOW: 9.9 # 3S 14500 Li-ion: 3.3 V per cell; was 6.0 until 2026-12-18
     BAT_VOLTS_CUTOFF: 7.2 # board powers off below this (2.4 V per cell, the firmware floor); LOW must stay >= CUTOFF + 1.0
-    LEFT_AMP_LIMIT: 2.4
-    RIGHT_AMP_LIMIT: 2.4
+    LEFT_AMP_LIMIT: 0.5 # real motor amps now, a stalled motor takes about 0.4 A. With ADC_MULTIPHASE True: 2.4. KP and KI scale with it
+    RIGHT_AMP_LIMIT: 0.5
     INA219_CAL: 8192
     # adc bias calibration
     CS_LEFT_OFFSET: 0
@@ -74,7 +74,7 @@
     AUTO_BIAS: True
     # adc
     ADC_SYNC: True
-    ADC_MULTIPHASE: True
+    ADC_MULTIPHASE: False # one sample in mid-pulse. True weighs the reading with the duty a second time. Change it only together with CURRENT_MULTIPLIER, CURRENT_OMEGA_K, AMP_LIMIT, KP and KI
     ADC_BIPHASE: False
     # inner loop
     CASCADED: True
