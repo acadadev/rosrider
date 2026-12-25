@@ -7,7 +7,7 @@
     # PWM config
     PWM_DIV: 16
     PWM_SCALE: 256
-    PWM_FRQ: 500       # the PWM and the current loop run at twice this: 1 kHz (was 400, 800 Hz, until 2026-12-25)
+    PWM_FRQ: 1000      # Hz, the PWM and the current loop. firmware before 2026-12-25 ran at twice the value (500 there was 1 kHz)
     # MOTOR config
     GEAR_RATIO: 45.0
     ENCODER_PPR: 12
